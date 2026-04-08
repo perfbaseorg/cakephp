@@ -1,14 +1,23 @@
-# Perfbase for CakePHP
+<p align="center">
+  <a href="https://perfbase.com">
+    <img src="https://cdn.perfbase.com/img/logo-full.svg" alt="Perfbase" width="300">
+  </a>
+</p>
 
-[![Packagist Version](https://img.shields.io/packagist/v/perfbase/cakephp)](https://packagist.org/packages/perfbase/cakephp)
-[![Packagist License](https://img.shields.io/packagist/l/perfbase/cakephp)](https://packagist.org/packages/perfbase/cakephp)
-[![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/perfbaseorg/cakephp/ci.yml?branch=main)](https://github.com/perfbaseorg/cakephp/actions/workflows/ci.yml)
-[![PHP Version](https://img.shields.io/badge/php-7.4%2B-blue)](https://php.net)
-[![CakePHP Version](https://img.shields.io/badge/cakephp-4.4%20to%205.x-blue)](https://cakephp.org)
+<h3 align="center">Perfbase for CakePHP</h3>
+<p align="center">
+  CakePHP integration for <a href="https://perfbase.com">Perfbase</a>.
+</p>
 
-CakePHP integration for Perfbase.
+<p align="center">
+  <a href="https://packagist.org/packages/perfbase/cakephp"><img src="https://img.shields.io/packagist/v/perfbase/cakephp" alt="Packagist Version"></a>
+  <a href="https://github.com/perfbaseorg/cakephp/blob/main/LICENSE.txt"><img src="https://img.shields.io/packagist/l/perfbase/cakephp" alt="License"></a>
+  <a href="https://github.com/perfbaseorg/cakephp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/perfbaseorg/cakephp/ci.yml?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/php-7.4%2B-blue" alt="PHP Version">
+  <img src="https://img.shields.io/badge/cakephp-4.4--5.x-blue" alt="CakePHP Version">
+</p>
 
-This package is a thin CakePHP adapter over [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk). It wires CakePHP HTTP requests and command lifecycles into the shared SDK and leaves transport, payload construction, extension integration, and submission handling to `perfbase/php-sdk`.
+This package is a thin adapter over [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk). It wires CakePHP HTTP requests and command lifecycles into the shared SDK and leaves transport, payload construction, extension handling, and submission to `perfbase/php-sdk`.
 
 ## What it profiles
 
@@ -123,7 +132,7 @@ return [
         'debug' => false,
         'log_errors' => true,
         'api_key' => null,
-        'api_url' => 'https://receiver.perfbase.com',
+        'api_url' => 'https://ingress.perfbase.cloud',
         'sample_rate' => 0.1,
         'timeout' => 10,
         'proxy' => null,
@@ -150,7 +159,7 @@ return [
 | `debug` | `false` | Re-throw profiling failures instead of failing open |
 | `log_errors` | `true` | Log profiling failures when debug is off |
 | `api_key` | `null` | Perfbase API key |
-| `api_url` | `https://receiver.perfbase.com` | Receiver base URL |
+| `api_url` | `https://ingress.perfbase.cloud` | Receiver base URL |
 | `sample_rate` | `0.1` | Sampling rate from `0.0` to `1.0` |
 | `timeout` | `10` | Submission timeout in seconds |
 | `proxy` | `null` | Optional outbound proxy |
@@ -382,3 +391,15 @@ composer run lint
 ```
 
 The package currently has full PHPUnit coverage and a clean PHPStan pass against the checked-in source.
+
+## Documentation
+
+Full documentation is available at [perfbase.com/docs](https://perfbase.com/docs).
+
+- **Docs**: [perfbase.com/docs](https://perfbase.com/docs)
+- **Issues**: [github.com/perfbaseorg/cakephp/issues](https://github.com/perfbaseorg/cakephp/issues)
+- **Support**: [support@perfbase.com](mailto:support@perfbase.com)
+
+## License
+
+Apache-2.0. See [LICENSE.txt](LICENSE.txt).

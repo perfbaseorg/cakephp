@@ -16,6 +16,9 @@ class PerfbasePlugin extends BasePlugin
 {
     private static ?Cake5ConsoleListener $consoleListener = null;
 
+    /**
+     * @param \Cake\Core\PluginApplicationInterface<\Cake\Core\BasePlugin> $app
+     */
     public function bootstrap(PluginApplicationInterface $app): void
     {
         parent::bootstrap($app);

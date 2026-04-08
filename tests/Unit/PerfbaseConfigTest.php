@@ -21,7 +21,7 @@ class PerfbaseConfigTest extends TestCase
         $config = PerfbaseConfig::get();
 
         $this->assertFalse($config['enabled']);
-        $this->assertSame('https://receiver.perfbase.com', $config['api_url']);
+        $this->assertSame('https://ingress.perfbase.cloud', $config['api_url']);
         $this->assertSame(FeatureFlags::DefaultFlags, $config['flags']);
         $this->assertSame(['*'], $config['include']['http']);
     }
