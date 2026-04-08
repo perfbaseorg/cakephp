@@ -1,0 +1,113 @@
+<?php
+
+namespace Perfbase\CakePHP\Tests\Unit;
+
+use Cake\Core\Configure;
+use Cake\Http\Response;
+use Cake\Http\ServerRequest;
+use Mockery;
+use Perfbase\CakePHP\PerfbaseMiddleware;
+use Perfbase\CakePHP\Support\PerfbaseConfig;
+use Perfbase\CakePHP\Support\PerfbaseLocator;
+use Perfbase\CakePHP\Tests\Helpers\PerfbaseMockFactory;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Server\RequestHandlerInterface;
+use RuntimeException;
+
+class PerfbaseMiddlewareTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $_SERVER['HTTP_USER_AGENT'] = 'PHPUnit';
+        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+
+        Configure::clear();
+        Configure::write('App.encoding', 'UTF-8');
+        Configure::write('Perfbase', [
+            'enabled' => true,
+            'api_key' => 'test-key',
+            'sample_rate' => 1.0,
+            'environment' => 'testing',
+            'app_version' => '1.0.0',
+            'include' => [
+                'http' => ['*'],
+                'console' => ['*'],
+            ],
+            'exclude' => [
+                'http' => [],
+                'console' => [],
+            ],
+            'log_errors' => false,
+        ]);
+        PerfbaseConfig::clearCache();
+    }
+
+    protected function tearDown(): void
+    {
+        PerfbaseLocator::clear();
+        PerfbaseConfig::clearCache();
+        Mockery::close();
+        parent::tearDown();
+    }
+
+    public function testProcessProfilesSuccessfulRequest(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('setAttribute')->with('http_status_code', '202')->once();
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')
+            ->once()
+            ->andReturn((new Response(['charset' => 'UTF-8']))->withStatus(202));
+
+        $middleware = new PerfbaseMiddleware();
+        $response = $middleware->process($this->makeRequest(), $handler);
+
+        $this->assertSame(202, $response->getStatusCode());
+    }
+
+    public function testProcessProfilesExceptionPathAndRethrows(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('setAttribute')->with('exception', 'middleware failed')->once();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
+        $perfbase->shouldReceive('submitTrace')->once();
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')
+            ->once()
+            ->andThrow(new RuntimeException('middleware failed'));
+
+        $middleware = new PerfbaseMiddleware();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('middleware failed');
+
+        $middleware->process($this->makeRequest(), $handler);
+    }
+
+    private function makeRequest(): ServerRequest
+    {
+        $request = new ServerRequest([
+            'environment' => [
+                'REQUEST_METHOD' => 'GET',
+                'REQUEST_URI' => '/health',
+                'HTTP_HOST' => 'example.com',
+            ],
+        ]);
+
+        return $request
+            ->withUri($request->getUri()->withScheme('https')->withHost('example.com')->withPath('/health'))
+            ->withAttribute('params', ['_matchedRoute' => '/health']);
+    }
+}

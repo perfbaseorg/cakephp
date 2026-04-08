@@ -1,0 +1,58 @@
+{
+  "name": "perfbase/cakephp",
+  "description": "CakePHP integration for the Perfbase APM platform.",
+  "keywords": [
+    "Perfbase",
+    "cakephp",
+    "profiling",
+    "apm",
+    "monitoring"
+  ],
+  "homepage": "https://github.com/perfbaseorg/cakephp",
+  "support": {
+    "issues": "https://github.com/perfbaseorg/cakephp/issues",
+    "source": "https://github.com/perfbaseorg/cakephp"
+  },
+  "type": "cakephp-plugin",
+  "license": "Apache-2.0",
+  "authors": [
+    {
+      "name": "Ben Poulson",
+      "email": "ben.poulson@perfbase.com"
+    }
+  ],
+  "require": {
+    "php": ">=7.4 <8.6",
+    "ext-json": "*",
+    "cakephp/cakephp": "^4.4 || ^5.0",
+    "perfbase/php-sdk": "^1.0"
+  },
+  "require-dev": {
+    "mockery/mockery": "^1.6",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^9"
+  },
+  "autoload": {
+    "psr-4": {
+      "Perfbase\\CakePHP\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Perfbase\\CakePHP\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "lint": "composer run-script phpstan && composer run-script test",
+    "phpstan": "phpstan analyse --memory-limit=2G",
+    "test": "phpunit"
+  },
+  "config": {
+    "sort-packages": true
+  },
+  "extra": {
+    "cakephp-plugin": {
+      "name": "Perfbase"
+    }
+  }
+}

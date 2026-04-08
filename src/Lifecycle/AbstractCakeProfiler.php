@@ -1,0 +1,173 @@
+<?php
+
+namespace Perfbase\CakePHP\Lifecycle;
+
+use Perfbase\CakePHP\Support\ErrorHandler;
+use Perfbase\CakePHP\Support\PerfbaseConfig;
+use Perfbase\CakePHP\Support\PerfbaseLocator;
+use Perfbase\SDK\Perfbase;
+use Perfbase\SDK\SubmitResult;
+use RuntimeException;
+
+abstract class AbstractCakeProfiler
+{
+    use ErrorHandler;
+
+    protected ?Perfbase $perfbase;
+
+    /**
+     * @var array<string, string>
+     */
+    protected array $attributes = [];
+
+    protected string $spanName;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected array $config;
+
+    protected bool $started = false;
+
+    protected bool $stopped = false;
+
+    /**
+     * @param array<string, mixed>|null $config
+     */
+    public function __construct(string $spanName, ?Perfbase $perfbase = null, ?array $config = null)
+    {
+        $this->spanName = $spanName;
+        $this->config = $config ?: PerfbaseConfig::get();
+        $this->perfbase = $perfbase ?: PerfbaseLocator::get();
+    }
+
+    public function startProfiling(): void
+    {
+        if ($this->started || $this->stopped || !$this->perfbase) {
+            return;
+        }
+
+        try {
+            if (!$this->passesSampleRateCheck() || !$this->shouldProfile()) {
+                return;
+            }
+
+            $this->perfbase->startTraceSpan($this->spanName);
+            $this->started = true;
+            $this->setDefaultAttributes();
+        } catch (\Throwable $exception) {
+            $this->handleProfilingError($exception, $this->config, 'start');
+        }
+    }
+
+    public function stopProfiling(): void
+    {
+        if (!$this->perfbase || !$this->started || $this->stopped) {
+            return;
+        }
+
+        $this->stopped = true;
+
+        try {
+            foreach ($this->attributes as $key => $value) {
+                $this->perfbase->setAttribute($key, $value);
+            }
+
+            if (!$this->perfbase->stopTraceSpan($this->spanName)) {
+                return;
+            }
+
+            $result = $this->perfbase->submitTrace();
+            if (!$result->isSuccess()) {
+                $this->handleSubmitFailure($result);
+            }
+        } catch (\Throwable $exception) {
+            $this->handleProfilingError($exception, $this->config, 'stop');
+        }
+    }
+
+    public function setAttribute(string $key, string $value): void
+    {
+        $this->attributes[$key] = $value;
+    }
+
+    /**
+     * @param array<string, scalar|null> $attributes
+     */
+    public function setAttributes(array $attributes): void
+    {
+        foreach ($attributes as $key => $value) {
+            if ($value === null) {
+                continue;
+            }
+
+            $this->setAttribute($key, (string)$value);
+        }
+    }
+
+    public function setException(string $message): void
+    {
+        $this->setAttribute('exception', $message);
+    }
+
+    public function setExitCode(int $exitCode): void
+    {
+        $this->setAttribute('exit_code', (string)$exitCode);
+    }
+
+    protected function setDefaultAttributes(): void
+    {
+        $hostname = gethostname();
+
+        $this->setAttributes([
+            'hostname' => is_string($hostname) ? $hostname : '',
+            'php_version' => phpversion() ?: '',
+        ]);
+    }
+
+    protected function passesSampleRateCheck(): bool
+    {
+        $sampleRate = $this->config['sample_rate'] ?? 0.1;
+
+        if (!is_numeric($sampleRate)) {
+            return false;
+        }
+
+        $sampleRate = (float)$sampleRate;
+
+        if ($sampleRate <= 0.0) {
+            return false;
+        }
+
+        if ($sampleRate >= 1.0) {
+            return true;
+        }
+
+        return (mt_rand() / mt_getrandmax()) <= $sampleRate;
+    }
+
+    protected function getEnvironment(): string
+    {
+        return (string)($this->config['environment'] ?? '');
+    }
+
+    protected function getAppVersion(): string
+    {
+        return (string)($this->config['app_version'] ?? '');
+    }
+
+    protected function handleSubmitFailure(SubmitResult $result): void
+    {
+        $this->handleProfilingError(
+            new RuntimeException(sprintf(
+                'Trace submission failed (%s): %s',
+                $result->getStatus(),
+                $result->getMessage()
+            )),
+            $this->config,
+            'submit'
+        );
+    }
+
+    abstract protected function shouldProfile(): bool;
+}
