@@ -2,3 +2,6 @@ parameters:
     level: 8
     paths:
         - src
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        - '#has parameter \$app with generic interface Cake\\Core\\PluginApplicationInterface but does not specify its types#'

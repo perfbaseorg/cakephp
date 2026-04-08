@@ -16,7 +16,6 @@ class PerfbasePlugin extends BasePlugin
 {
     private static ?Cake5ConsoleListener $consoleListener = null;
 
-    /** @phpstan-ignore-next-line missingType.generics */
     public function bootstrap(PluginApplicationInterface $app): void
     {
         parent::bootstrap($app);
