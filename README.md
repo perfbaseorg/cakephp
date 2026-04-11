@@ -24,7 +24,6 @@ This package is a thin adapter over [`perfbase/php-sdk`](https://packagist.org/p
 - HTTP requests on CakePHP `4.4+` and `5.x`
 - CakePHP 5 console commands through command lifecycle events
 - CakePHP 4 console commands when they extend `ProfiledCommand`
-- Manual custom spans through the shared SDK client if your application resolves and uses it directly
 
 Out of scope in `v1`:
 
@@ -40,6 +39,8 @@ Out of scope in `v1`:
 - The native Perfbase PHP extension in the host runtime if you want traces to be collected
 
 The package fails open when the extension is unavailable. Your CakePHP application keeps running, but no Perfbase trace data is collected until the extension is installed and loaded.
+
+If your application wants manual custom spans outside the automatic HTTP and console integration, depend on and use [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk) directly. This package does not add a separate Cake-specific manual tracing API.
 
 ## Installation
 
