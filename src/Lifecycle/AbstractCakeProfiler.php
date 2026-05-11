@@ -77,6 +77,11 @@ abstract class AbstractCakeProfiler
                 return;
             }
 
+            if (!$this->shouldSubmitTrace()) {
+                $this->perfbase->reset();
+                return;
+            }
+
             $result = $this->perfbase->submitTrace();
             if (!$result->isSuccess()) {
                 $this->handleSubmitFailure($result);
@@ -167,6 +172,11 @@ abstract class AbstractCakeProfiler
             $this->config,
             'submit'
         );
+    }
+
+    protected function shouldSubmitTrace(): bool
+    {
+        return true;
     }
 
     abstract protected function shouldProfile(): bool;

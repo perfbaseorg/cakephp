@@ -188,6 +188,7 @@ return [
         'enabled' => true,
         'api_key' => 'file-key',
         'environment' => 'staging',
+        'profile_http_status_codes' => [200, 404],
     ],
 ];
 PHP
@@ -197,6 +198,7 @@ PHP
         Configure::write('Perfbase', [
             'api_key' => 'runtime-key',
             'app_version' => '1.2.3',
+            'profile_http_status_codes' => [200, 422],
         ]);
         PerfbaseConfig::clearCache();
 
@@ -209,6 +211,7 @@ PHP
         $this->assertSame('runtime-key', $config['api_key']);
         $this->assertSame('staging', $config['environment']);
         $this->assertSame('1.2.3', $config['app_version']);
+        $this->assertSame([200, 422], $config['profile_http_status_codes']);
     }
 
     public function testBootstrapHandlesMissingAppConfigFile(): void

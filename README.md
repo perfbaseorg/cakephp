@@ -97,6 +97,7 @@ return [
         'enabled' => true,
         'api_key' => env('PERFBASE_API_KEY'),
         'sample_rate' => 0.1,
+        'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
         'flags' => FeatureFlags::DefaultFlags,
         'environment' => env('APP_ENV', 'production'),
         'app_version' => env('APP_VERSION', ''),
@@ -135,6 +136,7 @@ return [
         'api_key' => null,
         'api_url' => 'https://ingress.perfbase.cloud',
         'sample_rate' => 0.1,
+        'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
         'timeout' => 10,
         'proxy' => null,
         'flags' => \Perfbase\SDK\FeatureFlags::DefaultFlags,
@@ -162,11 +164,14 @@ return [
 | `api_key` | `null` | Perfbase API key |
 | `api_url` | `https://ingress.perfbase.cloud` | Receiver base URL |
 | `sample_rate` | `0.1` | Sampling rate from `0.0` to `1.0` |
+| `profile_http_status_codes` | `[...range(200, 299), ...range(500, 599)]` | HTTP response codes that should be submitted |
 | `timeout` | `10` | Submission timeout in seconds |
 | `proxy` | `null` | Optional outbound proxy |
 | `flags` | `FeatureFlags::DefaultFlags` | Perfbase extension feature flags |
 | `environment` | `production` | Trace environment tag |
 | `app_version` | `''` | Application version tag |
+
+`profile_http_status_codes` is configured in CakePHP config rather than an environment variable. The default `[...range(200, 299), ...range(500, 599)]` submits successful responses and server errors, while dropping common noisy client responses such as `404`. Add codes like `404` if you want to keep them.
 
 ### Runtime config
 
@@ -245,6 +250,8 @@ The HTTP lifecycle matches against normalized identifiers, not just the raw URL.
 ### HTTP requests
 
 HTTP profiling is provided by [`PerfbaseMiddleware`](src/PerfbaseMiddleware.php). The middleware guarantees lifecycle cleanup with `try`/`finally` and attaches response or exception data before submission.
+
+By default, only responses with a status code in `profile_http_status_codes` are submitted. The shipped default is `[...range(200, 299), ...range(500, 599)]`.
 
 Recorded attributes include:
 

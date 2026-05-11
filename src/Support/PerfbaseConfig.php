@@ -24,6 +24,7 @@ class PerfbaseConfig
             'api_key' => null,
             'api_url' => 'https://ingress.perfbase.cloud',
             'sample_rate' => 0.1,
+            'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
             'timeout' => 10,
             'proxy' => null,
             'flags' => FeatureFlags::DefaultFlags,
@@ -54,7 +55,7 @@ class PerfbaseConfig
             $configured = [];
         }
 
-        self::$cache = array_replace_recursive(self::defaults(), $configured);
+        self::$cache = self::merge(self::defaults(), $configured);
 
         return self::$cache;
     }
@@ -64,7 +65,7 @@ class PerfbaseConfig
      */
     public static function mergeAndWrite(array $config): void
     {
-        Configure::write('Perfbase', array_replace_recursive(self::defaults(), $config));
+        Configure::write('Perfbase', self::merge(self::defaults(), $config));
         self::clearCache();
     }
 
@@ -111,6 +112,60 @@ class PerfbaseConfig
     public static function excludePatterns(string $context): array
     {
         return self::readPatternList('exclude', $context);
+    }
+
+    /**
+     * @return array<int>
+     */
+    public static function profileHttpStatusCodes(): array
+    {
+        $config = self::get();
+        $statusCodes = $config['profile_http_status_codes'] ?? [...range(200, 299), ...range(500, 599)];
+
+        if (!is_array($statusCodes)) {
+            return [...range(200, 299), ...range(500, 599)];
+        }
+
+        $normalized = [];
+
+        foreach ($statusCodes as $statusCode) {
+            if (is_int($statusCode)) {
+                $normalized[] = $statusCode;
+                continue;
+            }
+
+            if (is_string($statusCode) && ctype_digit($statusCode)) {
+                $normalized[] = (int)$statusCode;
+            }
+        }
+
+        return array_values(array_unique($normalized));
+    }
+
+    /**
+     * @param array<string, mixed> ...$layers
+     * @return array<string, mixed>
+     */
+    public static function merge(array ...$layers): array
+    {
+        $merged = [];
+        $hasStatusCodeOverride = false;
+        $statusCodeOverride = null;
+
+        foreach ($layers as $layer) {
+            $merged = array_replace_recursive($merged, $layer);
+
+            if (array_key_exists('profile_http_status_codes', $layer)) {
+                $statusCodeOverride = $layer['profile_http_status_codes'];
+                $hasStatusCodeOverride = true;
+            }
+        }
+
+        if ($hasStatusCodeOverride) {
+            $merged['profile_http_status_codes'] = $statusCodeOverride;
+        }
+
+        return $merged;
     }
 
     /**

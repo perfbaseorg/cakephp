@@ -3,6 +3,7 @@
 namespace Perfbase\CakePHP\Lifecycle;
 
 use Perfbase\CakePHP\Support\FilterMatcher;
+use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\CakePHP\Support\SpanNaming;
 use Perfbase\SDK\Utils\EnvironmentUtils;
 use Psr\Http\Message\ResponseInterface;
@@ -11,6 +12,7 @@ use Psr\Http\Message\ServerRequestInterface;
 class HttpRequestLifecycle extends AbstractCakeProfiler
 {
     private ServerRequestInterface $request;
+    private ?int $responseStatusCode = null;
 
     public function __construct(ServerRequestInterface $request)
     {
@@ -47,7 +49,17 @@ class HttpRequestLifecycle extends AbstractCakeProfiler
 
     public function setResponse(ResponseInterface $response): void
     {
-        $this->setAttribute('http_status_code', (string)$response->getStatusCode());
+        $this->responseStatusCode = $response->getStatusCode();
+        $this->setAttribute('http_status_code', (string)$this->responseStatusCode);
+    }
+
+    protected function shouldSubmitTrace(): bool
+    {
+        if ($this->responseStatusCode === null) {
+            return true;
+        }
+
+        return in_array($this->responseStatusCode, PerfbaseConfig::profileHttpStatusCodes(), true);
     }
 
     /**

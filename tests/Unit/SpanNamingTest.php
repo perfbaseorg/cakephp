@@ -18,7 +18,7 @@ class SpanNamingTest extends TestCase
         ]);
         $request = $request->withAttribute('params', ['_matchedRoute' => '/users/{id}']);
 
-        $this->assertSame('http.GET./users/{id}', SpanNaming::forHttp($request));
+        $this->assertSame('http', SpanNaming::forHttp($request));
         $this->assertSame('GET /users/{id}', SpanNaming::httpAction($request));
     }
 
@@ -51,9 +51,9 @@ class SpanNamingTest extends TestCase
         $unnamedCommand = new class {
         };
 
-        $this->assertSame('console.cache clear', SpanNaming::forConsole($namedCommand));
+        $this->assertSame('artisan', SpanNaming::forConsole($namedCommand));
         $this->assertSame('cache clear', SpanNaming::consoleAction($namedCommand));
-        $this->assertSame('console.class@anonymous', substr(SpanNaming::forConsole($unnamedCommand), 0, 23));
+        $this->assertSame('artisan', SpanNaming::forConsole($unnamedCommand));
     }
 
     public function testFallsBackToPathWhenNoRouteMetadataExists(): void
@@ -85,6 +85,14 @@ class SpanNamingTest extends TestCase
         ]);
 
         $this->assertNull(SpanNaming::controllerIdentifier($request));
+    }
+
+    public function testGeneratedSpanNamesAreSdkSafe(): void
+    {
+        $span = SpanNaming::forConsole('bin/cake cache clear --verbose with a very long command name');
+
+        $this->assertMatchesRegularExpression('/^[A-Za-z]+$/', $span);
+        $this->assertLessThanOrEqual(64, strlen($span));
     }
 
     public function testNormalizePathCoversAttributeAndMissingSlashFallbacks(): void

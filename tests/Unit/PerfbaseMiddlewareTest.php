@@ -29,6 +29,7 @@ class PerfbaseMiddlewareTest extends TestCase
             'enabled' => true,
             'api_key' => 'test-key',
             'sample_rate' => 1.0,
+            'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
             'environment' => 'testing',
             'app_version' => '1.0.0',
             'include' => [
@@ -94,6 +95,52 @@ class PerfbaseMiddlewareTest extends TestCase
         $this->expectExceptionMessage('middleware failed');
 
         $middleware->process($this->makeRequest(), $handler);
+    }
+
+    public function testProcessSkipsTraceSubmissionForDisallowedStatusCodeByDefault(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
+        $perfbase->shouldNotReceive('submitTrace');
+        $perfbase->shouldReceive('reset')->once();
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')
+            ->once()
+            ->andReturn((new Response(['charset' => 'UTF-8']))->withStatus(404));
+
+        $middleware = new PerfbaseMiddleware();
+        $response = $middleware->process($this->makeRequest(), $handler);
+
+        $this->assertSame(404, $response->getStatusCode());
+    }
+
+    public function testProcessSubmitsTraceForCustomAllowedStatusCode(): void
+    {
+        Configure::write('Perfbase.profile_http_status_codes', [200, 404]);
+        PerfbaseConfig::clearCache();
+
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
+        $perfbase->shouldReceive('submitTrace')->once();
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')
+            ->once()
+            ->andReturn((new Response(['charset' => 'UTF-8']))->withStatus(404));
+
+        $middleware = new PerfbaseMiddleware();
+        $response = $middleware->process($this->makeRequest(), $handler);
+
+        $this->assertSame(404, $response->getStatusCode());
     }
 
     private function makeRequest(): ServerRequest

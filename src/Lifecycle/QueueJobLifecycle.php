@@ -15,7 +15,7 @@ class QueueJobLifecycle extends AbstractCakeProfiler
 {
     public function __construct()
     {
-        parent::__construct('queue.future');
+        parent::__construct('queue');
     }
 
     protected function shouldProfile(): bool

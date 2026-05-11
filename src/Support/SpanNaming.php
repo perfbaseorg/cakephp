@@ -8,12 +8,12 @@ class SpanNaming
 {
     public static function generate(string $type, string $identifier): string
     {
-        return $type . '.' . $identifier;
+        return self::normalizeSpanName($type . '_' . $identifier);
     }
 
     public static function forHttp(ServerRequestInterface $request): string
     {
-        return self::generate('http', $request->getMethod() . '.' . self::httpIdentifier($request));
+        return 'http';
     }
 
     public static function httpAction(ServerRequestInterface $request): string
@@ -26,7 +26,7 @@ class SpanNaming
      */
     public static function forConsole($command): string
     {
-        return self::generate('console', self::consoleIdentifier($command));
+        return 'artisan';
     }
 
     /**
@@ -138,5 +138,15 @@ class SpanNaming
         $position = strrpos($className, '\\');
 
         return $position === false ? $className : substr($className, $position + 1);
+    }
+
+    private static function normalizeSpanName(string $spanName): string
+    {
+        $spanName = strtolower($spanName);
+        $spanName = preg_replace('/[^a-z0-9_-]+/', '_', $spanName) ?? 'unknown';
+        $spanName = preg_replace('/_+/', '_', $spanName) ?? 'unknown';
+        $spanName = trim($spanName, '_');
+
+        return substr($spanName !== '' ? $spanName : 'unknown', 0, 64);
     }
 }

@@ -24,6 +24,7 @@ class PerfbaseConfigTest extends TestCase
         $this->assertSame('https://ingress.perfbase.cloud', $config['api_url']);
         $this->assertSame(FeatureFlags::DefaultFlags, $config['flags']);
         $this->assertSame(['*'], $config['include']['http']);
+        $this->assertSame([...range(200, 299), ...range(500, 599)], $config['profile_http_status_codes']);
     }
 
     public function testMergeAndWriteOverridesDefaults(): void
@@ -84,5 +85,25 @@ class PerfbaseConfigTest extends TestCase
 
         $this->assertFalse(PerfbaseConfig::enabled());
         $this->assertSame([], PerfbaseConfig::includePatterns('http'));
+    }
+
+    public function testProfileHttpStatusCodesAreNormalized(): void
+    {
+        Configure::write('Perfbase', [
+            'profile_http_status_codes' => [200, '201', 404, 'invalid'],
+        ]);
+        PerfbaseConfig::clearCache();
+
+        $this->assertSame([200, 201, 404], PerfbaseConfig::profileHttpStatusCodes());
+    }
+
+    public function testProfileHttpStatusCodesFallBackToDefaultWhenInvalid(): void
+    {
+        Configure::write('Perfbase', [
+            'profile_http_status_codes' => 'invalid',
+        ]);
+        PerfbaseConfig::clearCache();
+
+        $this->assertSame([...range(200, 299), ...range(500, 599)], PerfbaseConfig::profileHttpStatusCodes());
     }
 }

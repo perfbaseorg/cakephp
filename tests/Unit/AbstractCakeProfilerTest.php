@@ -20,8 +20,8 @@ class AbstractCakeProfilerTest extends TestCase
     public function testStartsStopsAndSubmitsOnce(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $perfbase->shouldReceive('startTraceSpan')->once()->with('test.span');
-        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test.span')->andReturn(true);
+        $perfbase->shouldReceive('startTraceSpan')->once()->with('test');
+        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test')->andReturn(true);
         $perfbase->shouldReceive('submitTrace')->once()->andReturn(SubmitResult::success());
 
         $profiler = $this->makeProfiler($perfbase, ['enabled' => true, 'api_key' => 'test-key']);
@@ -90,7 +90,7 @@ class AbstractCakeProfilerTest extends TestCase
     public function testSetAttributeHelpersAndEnvironmentAccessorsWork(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $profiler = new class('test.span', $perfbase, [
+        $profiler = new class('test', $perfbase, [
             'enabled' => true,
             'api_key' => 'test-key',
             'sample_rate' => 1.0,
@@ -123,7 +123,7 @@ class AbstractCakeProfilerTest extends TestCase
         $perfbase->shouldReceive('setAttribute')->with('custom', 'value')->once();
         $perfbase->shouldReceive('setAttribute')->with('exception', 'broken')->once();
         $perfbase->shouldReceive('setAttribute')->with('exit_code', '7')->once();
-        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test.span')->andReturn(true);
+        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test')->andReturn(true);
         $perfbase->shouldReceive('submitTrace')->once()->andReturn(SubmitResult::success());
 
         $profiler->startProfiling();
@@ -140,7 +140,7 @@ class AbstractCakeProfilerTest extends TestCase
     public function testStopDoesNotSubmitWhenStopTraceSpanReturnsFalse(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test.span')->andReturn(false);
+        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test')->andReturn(false);
         $perfbase->shouldNotReceive('submitTrace');
 
         $profiler = $this->makeProfiler($perfbase, ['enabled' => true, 'api_key' => 'test-key']);
@@ -150,10 +150,43 @@ class AbstractCakeProfilerTest extends TestCase
         $this->assertTrue(true);
     }
 
+    public function testStopResetsWithoutSubmittingWhenTraceShouldBeDropped(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->with('test')->andReturn(true);
+        $perfbase->shouldNotReceive('submitTrace');
+        $perfbase->shouldReceive('reset')->once();
+
+        $profiler = new class('test', $perfbase, [
+            'enabled' => true,
+            'api_key' => 'test-key',
+            'sample_rate' => 1.0,
+            'debug' => false,
+            'log_errors' => false,
+            'environment' => 'testing',
+            'app_version' => '1.0.0',
+        ]) extends AbstractCakeProfiler {
+            protected function shouldProfile(): bool
+            {
+                return true;
+            }
+
+            protected function shouldSubmitTrace(): bool
+            {
+                return false;
+            }
+        };
+
+        $profiler->startProfiling();
+        $profiler->stopProfiling();
+
+        $this->assertTrue(true);
+    }
+
     public function testInvalidSampleRateFailsClosed(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $profiler = new class('test.span', $perfbase, [
+        $profiler = new class('test', $perfbase, [
             'enabled' => true,
             'api_key' => 'test-key',
             'sample_rate' => 'invalid',
@@ -177,7 +210,7 @@ class AbstractCakeProfilerTest extends TestCase
     public function testSampleRateBetweenZeroAndOneUsesRandomBranch(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $profiler = new class('test.span', $perfbase, [
+        $profiler = new class('test', $perfbase, [
             'enabled' => true,
             'api_key' => 'test-key',
             'sample_rate' => 0.5,
@@ -201,7 +234,7 @@ class AbstractCakeProfilerTest extends TestCase
     public function testStartProfilingNoOpsWhenAlreadyStarted(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $perfbase->shouldReceive('startTraceSpan')->once()->with('test.span');
+        $perfbase->shouldReceive('startTraceSpan')->once()->with('test');
 
         $profiler = $this->makeProfiler($perfbase, ['enabled' => true, 'api_key' => 'test-key']);
         $profiler->startProfiling();
@@ -212,7 +245,7 @@ class AbstractCakeProfilerTest extends TestCase
 
     private function makeProfiler($perfbase, array $config): AbstractCakeProfiler
     {
-        return new class('test.span', $perfbase, array_replace([
+        return new class('test', $perfbase, array_replace([
             'enabled' => true,
             'api_key' => 'test-key',
             'sample_rate' => 1.0,

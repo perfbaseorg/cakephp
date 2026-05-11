@@ -26,6 +26,7 @@ class HttpRequestLifecycleTest extends TestCase
             'enabled' => true,
             'api_key' => 'test-key',
             'sample_rate' => 1.0,
+            'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
             'environment' => 'testing',
             'app_version' => '1.2.3',
             'include' => [
@@ -152,6 +153,44 @@ class HttpRequestLifecycleTest extends TestCase
 
         $lifecycle = new HttpRequestLifecycle($this->makeRequest());
         $lifecycle->startProfiling();
+
+        $this->assertTrue(true);
+    }
+
+    public function testStopProfilingSkipsSubmittingForDisallowedStatusCodeByDefault(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
+        $perfbase->shouldNotReceive('submitTrace');
+        $perfbase->shouldReceive('reset')->once();
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $lifecycle = new HttpRequestLifecycle($this->makeRequest());
+        $lifecycle->startProfiling();
+        $lifecycle->setResponse((new Response(['charset' => 'UTF-8']))->withStatus(404));
+        $lifecycle->stopProfiling();
+
+        $this->assertTrue(true);
+    }
+
+    public function testStopProfilingSubmitsForCustomAllowedStatusCode(): void
+    {
+        Configure::write('Perfbase.profile_http_status_codes', [200, 404]);
+        PerfbaseConfig::clearCache();
+
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
+        $perfbase->shouldReceive('submitTrace')->once();
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $lifecycle = new HttpRequestLifecycle($this->makeRequest());
+        $lifecycle->startProfiling();
+        $lifecycle->setResponse((new Response(['charset' => 'UTF-8']))->withStatus(404));
+        $lifecycle->stopProfiling();
 
         $this->assertTrue(true);
     }

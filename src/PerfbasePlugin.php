@@ -64,7 +64,7 @@ class PerfbasePlugin extends BasePlugin
             $configured = [];
         }
 
-        Configure::write('Perfbase', array_replace_recursive($defaults['Perfbase'], $appConfig, $configured));
+        Configure::write('Perfbase', PerfbaseConfig::merge($defaults['Perfbase'], $appConfig, $configured));
         PerfbaseConfig::clearCache();
     }
 
