@@ -1,5 +1,6 @@
 <?php
 
+use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\SDK\FeatureFlags;
 
 return [
@@ -22,7 +23,9 @@ return [
         ],
         'exclude' => [
             'http' => [],
-            'console' => [],
+            // Long-running workers, the dev server and the REPL are never profiled
+            // as one endless trace: 'queue worker', 'queue run', 'server', 'console'.
+            'console' => PerfbaseConfig::LONG_RUNNING_COMMANDS,
         ],
     ],
 ];

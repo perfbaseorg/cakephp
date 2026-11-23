@@ -13,6 +13,17 @@ class PerfbaseConfig
     private static ?array $cache = null;
 
     /**
+     * Long-running commands excluded from console profiling by default. A
+     * worker, dev server or REPL would otherwise be one trace that never ends.
+     *
+     * - `queue worker`: cakephp/queue
+     * - `queue run`: dereuromark/cakephp-queue
+     * - `server`: CakePHP's built-in development server
+     * - `console`: the interactive REPL (cakephp/repl)
+     */
+    public const LONG_RUNNING_COMMANDS = ['queue worker', 'queue run', 'server', 'console'];
+
+    /**
      * @return array<string, mixed>
      */
     public static function defaults(): array
@@ -36,7 +47,7 @@ class PerfbaseConfig
             ],
             'exclude' => [
                 'http' => [],
-                'console' => [],
+                'console' => self::LONG_RUNNING_COMMANDS,
             ],
         ];
     }
@@ -89,13 +100,45 @@ class PerfbaseConfig
     {
         $config = self::get();
 
+        // Values often come from env() and arrive as strings ("12", ""); the
+        // SDK Config is type-strict, so normalise them first.
         return [
-            'api_key' => $config['api_key'],
-            'api_url' => $config['api_url'],
-            'flags' => (int)$config['flags'],
-            'timeout' => (int)$config['timeout'],
-            'proxy' => $config['proxy'] ?: null,
+            'api_key' => self::stringOrNull($config['api_key'] ?? null),
+            'api_url' => self::stringOrNull($config['api_url'] ?? null) ?? 'https://ingress.perfbase.cloud',
+            'flags' => self::intOrDefault($config['flags'] ?? null, FeatureFlags::DefaultFlags),
+            'timeout' => self::intOrDefault($config['timeout'] ?? null, 10),
+            'proxy' => self::stringOrNull($config['proxy'] ?? null),
         ];
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private static function stringOrNull($value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        return $value === '' ? null : $value;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private static function intOrDefault($value, int $default): int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/^\s*\d+\s*$/', $value) === 1) {
+            return (int)$value;
+        }
+
+        return $default;
     }
 
     /**
@@ -143,29 +186,49 @@ class PerfbaseConfig
     }
 
     /**
+     * Merge config layers. Associative arrays are merged recursively; lists
+     * (pattern lists, status codes) are replaced as a whole, so an override
+     * such as `'exclude' => ['console' => []]` really clears the defaults.
+     *
      * @param array<string, mixed> ...$layers
      * @return array<string, mixed>
      */
     public static function merge(array ...$layers): array
     {
         $merged = [];
-        $hasStatusCodeOverride = false;
-        $statusCodeOverride = null;
 
         foreach ($layers as $layer) {
-            $merged = array_replace_recursive($merged, $layer);
-
-            if (array_key_exists('profile_http_status_codes', $layer)) {
-                $statusCodeOverride = $layer['profile_http_status_codes'];
-                $hasStatusCodeOverride = true;
-            }
-        }
-
-        if ($hasStatusCodeOverride) {
-            $merged['profile_http_status_codes'] = $statusCodeOverride;
+            $merged = self::mergeLayer($merged, $layer);
         }
 
         return $merged;
+    }
+
+    /**
+     * @param array<mixed> $base
+     * @param array<mixed> $layer
+     * @return array<mixed>
+     */
+    private static function mergeLayer(array $base, array $layer): array
+    {
+        foreach ($layer as $key => $value) {
+            if (is_array($value) && !self::isList($value) && isset($base[$key]) && is_array($base[$key])) {
+                $base[$key] = self::mergeLayer($base[$key], $value);
+                continue;
+            }
+
+            $base[$key] = $value;
+        }
+
+        return $base;
+    }
+
+    /**
+     * @param array<mixed> $value
+     */
+    private static function isList(array $value): bool
+    {
+        return $value === [] || array_keys($value) === range(0, count($value) - 1);
     }
 
     /**

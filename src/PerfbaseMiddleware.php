@@ -17,14 +17,22 @@ class PerfbaseMiddleware implements MiddlewareInterface
 
         try {
             $response = $handler->handle($request);
-            $lifecycle->setResponse($response);
-
-            return $response;
         } catch (\Throwable $exception) {
-            $lifecycle->setException($exception->getMessage());
+            // Application exception: record it, finish the trace, and rethrow
+            // the application's exception, never a profiling one.
+            try {
+                $lifecycle->setException($exception->getMessage());
+                $lifecycle->stopProfiling();
+            } catch (\Throwable $profilingError) {
+                // Only reachable in debug mode; the application's exception wins.
+            }
+
             throw $exception;
-        } finally {
-            $lifecycle->stopProfiling();
         }
+
+        $lifecycle->setResponse($response);
+        $lifecycle->stopProfiling();
+
+        return $response;
     }
 }

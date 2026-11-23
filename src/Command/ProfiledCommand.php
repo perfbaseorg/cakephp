@@ -20,19 +20,26 @@ abstract class ProfiledCommand extends Command
 
         try {
             $result = parent::run($argv, $io);
-
-            if (is_int($result)) {
-                $lifecycle->setExitCode($result);
-            } elseif ($result === null) {
-                $lifecycle->setExitCode(0);
+        } catch (\Throwable $exception) {
+            // Record the command's exception and rethrow it, never a profiling one.
+            try {
+                $lifecycle->setException($exception->getMessage());
+                $lifecycle->stopProfiling();
+            } catch (\Throwable $profilingError) {
+                // Only reachable in debug mode; the command's exception wins.
             }
 
-            return $result;
-        } catch (\Throwable $exception) {
-            $lifecycle->setException($exception->getMessage());
             throw $exception;
-        } finally {
-            $lifecycle->stopProfiling();
         }
+
+        if (is_int($result)) {
+            $lifecycle->setExitCode($result);
+        } elseif ($result === null) {
+            $lifecycle->setExitCode(0);
+        }
+
+        $lifecycle->stopProfiling();
+
+        return $result;
     }
 }

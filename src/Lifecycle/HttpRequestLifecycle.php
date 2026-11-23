@@ -6,6 +6,7 @@ use Perfbase\CakePHP\Support\FilterMatcher;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\CakePHP\Support\SpanNaming;
 use Perfbase\SDK\Utils\EnvironmentUtils;
+use Perfbase\SDK\Utils\UrlSanitizer;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -83,6 +84,11 @@ class HttpRequestLifecycle extends AbstractCakeProfiler
         })));
     }
 
+    /**
+     * Full request URL. The query string is kept because it often identifies
+     * the operation (`?method=example`); credential-looking parameter values
+     * are redacted, and user info and the fragment are dropped, by the SDK.
+     */
     private function resolveHttpUrl(): string
     {
         $uri = $this->request->getUri();
@@ -99,7 +105,12 @@ class HttpRequestLifecycle extends AbstractCakeProfiler
         $path = $uri->getPath();
         $url .= $path !== '' ? $path : '/';
 
-        return $url;
+        $query = $uri->getQuery();
+        if ($query !== '') {
+            $url .= '?' . $query;
+        }
+
+        return UrlSanitizer::sanitize($url);
     }
 
     private function resolveUserId(): ?string

@@ -32,10 +32,10 @@ Out of scope in `v1`:
 
 ## Requirements
 
-- PHP `7.4` to `8.5`
+- PHP `7.4` to `8.6` (CakePHP 4 runs on PHP `7.4`–`8.3`; CakePHP 5 needs PHP `8.1+`, `8.2+` from 5.4)
 - CakePHP `^4.4 || ^5.0`
 - `ext-json`
-- `perfbase/php-sdk ^1.0`
+- `perfbase/php-sdk ^1.9`
 - The native Perfbase PHP extension in the host runtime if you want traces to be collected
 
 The package fails open when the extension is unavailable. Your CakePHP application keeps running, but no Perfbase trace data is collected until the extension is installed and loaded.
@@ -148,11 +148,13 @@ return [
         ],
         'exclude' => [
             'http' => [],
-            'console' => [],
+            'console' => ['queue worker', 'queue run', 'server', 'console'],
         ],
     ],
 ];
 ```
+
+Nested settings are merged with the defaults, but lists (filters, `profile_http_status_codes`) replace the default list as a whole. If you set `exclude.console`, include the long-running commands you still want excluded.
 
 ### Core settings
 
@@ -166,10 +168,12 @@ return [
 | `sample_rate` | `0.1` | Sampling rate from `0.0` to `1.0` |
 | `profile_http_status_codes` | `[...range(200, 299), ...range(500, 599)]` | HTTP response codes that should be submitted |
 | `timeout` | `10` | Submission timeout in seconds |
-| `proxy` | `null` | Optional outbound proxy |
+| `proxy` | `null` | Optional outbound proxy (`http`, `https`, `socks5` or `socks5h` URL) |
 | `flags` | `FeatureFlags::DefaultFlags` | Perfbase extension feature flags |
 | `environment` | `production` | Trace environment tag |
 | `app_version` | `''` | Application version tag |
+
+Values read from `env()` arrive as strings. The plugin trims them and converts numeric strings for `timeout` and `flags`; empty strings fall back to the defaults (`api_url`, `timeout`, `flags`) or `null` (`api_key`, `proxy`). `api_url` must use HTTPS. An invalid SDK configuration disables profiling (and is logged when `log_errors` is on) rather than breaking the application.
 
 `profile_http_status_codes` is configured in CakePHP config rather than an environment variable. The default `[...range(200, 299), ...range(500, 599)]` submits successful responses and server errors, while dropping common noisy client responses such as `404`. Add codes like `404` if you want to keep them.
 
@@ -201,22 +205,11 @@ use Perfbase\SDK\FeatureFlags;
 'flags' => FeatureFlags::TrackCpuTime | FeatureFlags::TrackPdo;
 ```
 
-Common flags:
+- `DefaultFlags` (the default): everything except `TrackCpuTime` and `TrackMemoryAllocation`.
+- `AllFlags` (`0`): the extension's default set, i.e. everything except the opt-in `UsePreciseClock` and `TrackCpuTime`.
+- A mask of only opt-in flags (`TrackCpuTime`, `UsePreciseClock`) adds them to the extension's default set; any other mask enables exactly the flags named.
 
-- `UseCoarseClock`
-- `TrackCpuTime`
-- `TrackMemoryAllocation`
-- `TrackPdo`
-- `TrackHttp`
-- `TrackCaches`
-- `TrackMongodb`
-- `TrackElasticsearch`
-- `TrackQueues`
-- `TrackAwsSdk`
-- `TrackFileOperations`
-- `TrackFileCompilation`
-- `TrackFileDefinitions`
-- `TrackExceptions`
+Available flags: `UsePreciseClock`, `TrackCpuTime`, `TrackMemoryAllocation`, `TrackExceptions`, `TrackFileCompilation`, `TrackPdo`, `TrackMongodb`, `TrackElasticsearch`, `TrackCaches`, `TrackHttp`, `TrackMail`, `TrackFileOperations`, `TrackProc`, `TrackProcessList`, `TrackErrors`, `TrackMagicMethods`, `TrackOpcache`, `TrackStreams` (PHP 8.6+). See the [PHP SDK README](https://github.com/perfbaseorg/php-sdk#available-feature-flags) for what each one records.
 
 ## Filters
 
@@ -227,11 +220,11 @@ return [
     'Perfbase' => [
         'include' => [
             'http' => ['GET /users/*', 'POST /checkout'],
-            'console' => ['migrations:*', 'cache clear*'],
+            'console' => ['migrations *', 'cache clear*'],
         ],
         'exclude' => [
             'http' => ['GET /health*', '/metrics'],
-            'console' => ['debug:*'],
+            'console' => ['queue worker', 'queue run', 'server', 'console', 'i18n *'],
         ],
     ],
 ];
@@ -243,13 +236,26 @@ Supported pattern styles:
 - glob patterns such as `GET /admin/*`
 - regular expressions such as `/^POST \/checkout/`
 
+Console filters match the command name as CakePHP reports it, for example `cache clear` or `migrations migrate`.
+
+### Long-running commands
+
+Queue workers, the development server and the REPL run until they are stopped, so profiling them as one command would produce a trace that never ends. These commands are excluded by default:
+
+- `queue worker` (cakephp/queue)
+- `queue run` (dereuromark/cakephp-queue)
+- `server` (CakePHP's built-in development server)
+- `console` (the interactive REPL)
+
+Add other daemons your application runs to `exclude.console`. Individual queue jobs are not profiled in `v1`.
+
 The HTTP lifecycle matches against normalized identifiers, not just the raw URL. It prefers route-derived action names and falls back to stable controller/action or path identifiers when needed.
 
 ## How it behaves
 
 ### HTTP requests
 
-HTTP profiling is provided by [`PerfbaseMiddleware`](src/PerfbaseMiddleware.php). The middleware guarantees lifecycle cleanup with `try`/`finally` and attaches response or exception data before submission.
+HTTP profiling is provided by [`PerfbaseMiddleware`](src/PerfbaseMiddleware.php). The middleware finishes the trace on both the success and exception paths and attaches response or exception data before submission. It always returns the application's response or rethrows the application's own exception; a profiling failure never replaces either.
 
 By default, only responses with a status code in `profile_http_status_codes` are submitted. The shipped default is `[...range(200, 299), ...range(500, 599)]`.
 
@@ -268,26 +274,28 @@ Recorded attributes include:
 - `hostname`
 - `php_version`
 
-Span names follow the format `http.{METHOD}.{identifier}`.
+Each request uses the stable span name `http`. The route-derived request name is recorded in the `action` attribute.
 
-`http_url` is recorded without the query string. This is deliberate so tokens, emails, and other sensitive query parameters are not shipped as trace metadata.
+`http_url` is the full request URL including the query string, because the query often identifies the operation (`/ajax?method=example`). It is passed through the SDK's `UrlSanitizer`, which replaces the values of credential-looking parameters (`token`, `password`, `api_key`, `signature`, `nonce`, session IDs, `email`, and similar) with `REDACTED` and drops user info and the fragment. The `action` attribute never contains the query string.
 
 ### CakePHP 5 console commands
 
-CakePHP 5 command profiling is automatic once the plugin is loaded. The plugin registers [`Cake5ConsoleListener`](src/Event/Cake5ConsoleListener.php) with the global event manager and tracks active command lifecycles by command object hash so repeated or nested commands do not collide.
+CakePHP 5 command profiling is automatic once the plugin is loaded. The plugin registers [`Cake5ConsoleListener`](src/Event/Cake5ConsoleListener.php) with the global event manager and tracks active command lifecycles by command object hash. A command run from inside another command (`executeCommand()`) is part of the outer command's trace rather than a separate one.
+
+CakePHP does not dispatch `Command.afterExecute` when a command throws (including `abort()`). Those traces are finished when the process shuts down, without an `exit_code` or `exception` attribute.
 
 Recorded attributes include:
 
 - `source=console`
 - `action`
 - `exit_code`
-- `exception` when present
+- `exception` when present (`ProfiledCommand` only)
 - `environment`
 - `app_version`
 - `hostname`
 - `php_version`
 
-Span names follow the format `console.{command-name}`.
+Each command uses the stable span name `cli`. The command name is recorded in the `action` attribute. Earlier releases named this span `artisan`.
 
 ### CakePHP 4 console commands
 
@@ -316,8 +324,8 @@ class ExampleCommand extends ProfiledCommand
 This package is designed to fail open:
 
 - if the extension is unavailable, profiling is skipped
-- if Perfbase submission fails, the host application continues
-- if `debug` is `true`, profiling exceptions are rethrown to make failures visible during development
+- if Perfbase submission fails, or the SDK throws while finishing a trace, the host application continues
+- if `debug` is `true`, profiling exceptions are rethrown to make failures visible during development, except when the request or command already failed: the application's own exception is always the one rethrown
 
 The adapter does not implement its own buffering or retry layer. Submission is delegated to the shared SDK.
 
@@ -336,7 +344,7 @@ return [
         'api_key' => env('PERFBASE_API_KEY'),
         'sample_rate' => 0.02,
         'timeout' => 5,
-        'flags' => FeatureFlags::UseCoarseClock | FeatureFlags::TrackCpuTime | FeatureFlags::TrackPdo,
+        'flags' => FeatureFlags::TrackPdo | FeatureFlags::TrackHttp,
         'environment' => env('APP_ENV', 'production'),
         'app_version' => env('APP_VERSION', ''),
         'exclude' => [
@@ -346,7 +354,7 @@ return [
 ];
 ```
 
-That gives you a useful production trace stream with conservative overhead.
+A mask containing regular flags is exact, so of the optional features this enables only database query and outbound HTTP tracking. That gives you a useful production trace stream with conservative overhead.
 
 ## Troubleshooting
 
@@ -383,7 +391,7 @@ Check these first:
 To reduce overhead:
 
 - lower `sample_rate`
-- use `UseCoarseClock`
+- avoid `UsePreciseClock` when using a custom flag mask
 - disable feature flags you do not need
 - narrow include filters or widen excludes
 
@@ -398,7 +406,7 @@ composer run test
 composer run lint
 ```
 
-The package currently has full PHPUnit coverage and a clean PHPStan pass against the checked-in source.
+Tests do not need the native extension; the SDK is mocked through `PerfbaseLocator::setFactory()`.
 
 ## Documentation
 

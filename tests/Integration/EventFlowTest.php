@@ -2,8 +2,8 @@
 
 namespace Perfbase\CakePHP\Tests\Integration;
 
+use Cake\Console\ConsoleIo;
 use Cake\Core\Configure;
-use Cake\Core\PluginApplicationInterface;
 use Cake\Event\Event;
 use Cake\Event\EventManager;
 use Mockery;
@@ -46,17 +46,19 @@ class EventFlowTest extends TestCase
         parent::tearDown();
     }
 
-    public function testCake5CommandEventsStartStopAndSubmit(): void
+    public function testNestedCommandSharesTheOuterCommandTrace(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $perfbase->shouldReceive('startTraceSpan')->twice();
-        $perfbase->shouldReceive('stopTraceSpan')->twice()->andReturn(true);
-        $perfbase->shouldReceive('submitTrace')->twice();
+        $perfbase->shouldReceive('startTraceSpan')->once();
+        $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
+        $perfbase->shouldReceive('submitTrace')->once();
+        $perfbase->shouldReceive('setAttribute')->with('action', 'cache clear')->once();
+        $perfbase->shouldNotReceive('setAttribute')->with('action', 'migrations migrate');
         $perfbase->shouldReceive('setAttribute')->with('exit_code', '0')->once();
-        $perfbase->shouldReceive('setAttribute')->with('exit_code', '2')->once();
+        $perfbase->shouldNotReceive('setAttribute')->with('exit_code', '2');
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         PerfbaseLocator::setFactory(static function () use ($perfbase) {
             return $perfbase;
@@ -75,10 +77,49 @@ class EventFlowTest extends TestCase
             }
         };
 
-        EventManager::instance()->dispatch(new Event('Command.beforeExecute', $commandA, ['args' => []]));
-        EventManager::instance()->dispatch(new Event('Command.beforeExecute', $commandB, ['args' => []]));
-        EventManager::instance()->dispatch(new Event('Command.afterExecute', $commandB, ['args' => [], 'result' => 2]));
-        EventManager::instance()->dispatch(new Event('Command.afterExecute', $commandA, ['args' => [], 'result' => 0]));
+        $io = new ConsoleIo();
+        EventManager::instance()->dispatch(new Event('Command.beforeExecute', $commandA, ['args' => [], 'io' => $io]));
+        EventManager::instance()->dispatch(new Event('Command.beforeExecute', $commandB, ['args' => [], 'io' => $io]));
+        EventManager::instance()->dispatch(new Event('Command.afterExecute', $commandB, ['args' => [], 'io' => $io, 'result' => 2]));
+        EventManager::instance()->dispatch(new Event('Command.afterExecute', $commandA, ['args' => [], 'io' => $io, 'result' => 0]));
+
+        $this->assertTrue(true);
+    }
+
+    public function testSequentialCommandsAreProfiledSeparately(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('startTraceSpan')->twice();
+        $perfbase->shouldReceive('stopTraceSpan')->twice()->andReturn(true);
+        $perfbase->shouldReceive('submitTrace')->twice();
+        $perfbase->shouldReceive('setAttribute')->with('exit_code', '0')->once();
+        $perfbase->shouldReceive('setAttribute')->with('exit_code', '2')->once();
+
+        $plugin = new PerfbasePlugin();
+        $plugin->bootstrap(PerfbaseMockFactory::application());
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $commandA = new class {
+            public function getName(): string
+            {
+                return 'cache clear';
+            }
+        };
+        $commandB = new class {
+            public function getName(): string
+            {
+                return 'migrations migrate';
+            }
+        };
+
+        $io = new ConsoleIo();
+        EventManager::instance()->dispatch(new Event('Command.beforeExecute', $commandA, ['args' => [], 'io' => $io]));
+        EventManager::instance()->dispatch(new Event('Command.afterExecute', $commandA, ['args' => [], 'io' => $io, 'result' => 0]));
+        EventManager::instance()->dispatch(new Event('Command.beforeExecute', $commandB, ['args' => [], 'io' => $io]));
+        EventManager::instance()->dispatch(new Event('Command.afterExecute', $commandB, ['args' => [], 'io' => $io, 'result' => 2]));
 
         $this->assertTrue(true);
     }
@@ -89,7 +130,7 @@ class EventFlowTest extends TestCase
         $perfbase->shouldNotReceive('stopTraceSpan');
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         PerfbaseLocator::setFactory(static function () use ($perfbase) {
             return $perfbase;

@@ -61,7 +61,7 @@ class HttpRequestLifecycleTest extends TestCase
         $perfbase->shouldReceive('setAttribute')->with('action', 'GET /users/{id}')->once();
         $perfbase->shouldReceive('setAttribute')->with('http_status_code', '201')->once();
         $perfbase->shouldReceive('setAttribute')->with('user_id', '42')->once();
-        $perfbase->shouldReceive('setAttribute')->with('http_url', 'https://example.com/users/42')->once();
+        $perfbase->shouldReceive('setAttribute')->with('http_url', 'https://example.com/users/42?token=REDACTED')->once();
 
         $request = $this->makeRequest();
         $lifecycle = new HttpRequestLifecycle($request);
@@ -132,6 +132,39 @@ class HttpRequestLifecycleTest extends TestCase
         $request = $request
             ->withUri($request->getUri()->withScheme('https')->withHost('example.com')->withPath('/plain/path')->withQuery('secret=yes'))
             ->withAttribute('identity', 'abc-123');
+
+        $lifecycle = new HttpRequestLifecycle($request);
+        $lifecycle->startProfiling();
+        $lifecycle->stopProfiling();
+
+        $this->assertTrue(true);
+    }
+
+    public function testHttpUrlKeepsQueryStringAndRedactsCredentials(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $perfbase->shouldReceive('setAttribute')
+            ->with('http_url', 'https://example.com/ajax?method=example&token=REDACTED')
+            ->once();
+        $perfbase->shouldReceive('setAttribute')->with('action', 'GET /ajax')->once();
+
+        $request = new ServerRequest([
+            'environment' => [
+                'REQUEST_METHOD' => 'GET',
+                'REQUEST_URI' => '/ajax?method=example&token=secret',
+                'HTTP_HOST' => 'example.com',
+                'HTTPS' => 'on',
+            ],
+        ]);
+        $request = $request->withUri($request->getUri()
+            ->withScheme('https')
+            ->withHost('example.com')
+            ->withPath('/ajax')
+            ->withQuery('method=example&token=secret'));
 
         $lifecycle = new HttpRequestLifecycle($request);
         $lifecycle->startProfiling();

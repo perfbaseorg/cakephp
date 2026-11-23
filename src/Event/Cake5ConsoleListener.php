@@ -13,6 +13,8 @@ class Cake5ConsoleListener implements EventListenerInterface
      */
     private array $activeLifecycles = [];
 
+    private bool $shutdownRegistered = false;
+
     /**
      * @return array<string, string>
      */
@@ -25,6 +27,9 @@ class Cake5ConsoleListener implements EventListenerInterface
     }
 
     /**
+     * CakePHP passes the event data values as extra positional arguments
+     * (`args`, `io`, ...), so read what is needed from the event itself.
+     *
      * @param EventInterface<object> $event
      * @param mixed $args
      */
@@ -34,15 +39,15 @@ class Cake5ConsoleListener implements EventListenerInterface
         $identifier = spl_object_hash($command);
         $lifecycle = new ConsoleCommandLifecycle($command);
         $this->activeLifecycles[$identifier] = $lifecycle;
+        $this->registerShutdownFlush();
         $lifecycle->startProfiling();
     }
 
     /**
      * @param EventInterface<object> $event
      * @param mixed $args
-     * @param mixed $result
      */
-    public function afterExecute(EventInterface $event, $args = null, $result = null): void
+    public function afterExecute(EventInterface $event, $args = null): void
     {
         $command = $event->getSubject();
         $identifier = spl_object_hash($command);
@@ -53,6 +58,8 @@ class Cake5ConsoleListener implements EventListenerInterface
         $lifecycle = $this->activeLifecycles[$identifier];
         unset($this->activeLifecycles[$identifier]);
 
+        $result = $event->getData('result');
+
         if (is_int($result)) {
             $lifecycle->setExitCode($result);
         } elseif ($result === null) {
@@ -60,5 +67,36 @@ class Cake5ConsoleListener implements EventListenerInterface
         }
 
         $lifecycle->stopProfiling();
+    }
+
+    /**
+     * Finish traces for commands that never reached `Command.afterExecute`.
+     *
+     * CakePHP does not dispatch `Command.afterExecute` when a command throws
+     * (including `abort()`), so those traces are completed at shutdown instead
+     * of being lost.
+     */
+    public function flushPendingLifecycles(): void
+    {
+        $pending = array_reverse($this->activeLifecycles);
+        $this->activeLifecycles = [];
+
+        foreach ($pending as $lifecycle) {
+            try {
+                $lifecycle->stopProfiling();
+            } catch (\Throwable $exception) {
+                // Never let profiling break shutdown.
+            }
+        }
+    }
+
+    private function registerShutdownFlush(): void
+    {
+        if ($this->shutdownRegistered) {
+            return;
+        }
+
+        $this->shutdownRegistered = true;
+        register_shutdown_function([$this, 'flushPendingLifecycles']);
     }
 }

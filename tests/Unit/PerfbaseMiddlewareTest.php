@@ -10,6 +10,7 @@ use Perfbase\CakePHP\PerfbaseMiddleware;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\CakePHP\Support\PerfbaseLocator;
 use Perfbase\CakePHP\Tests\Helpers\PerfbaseMockFactory;
+use Perfbase\SDK\Exception\PerfbaseException;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Server\RequestHandlerInterface;
 use RuntimeException;
@@ -141,6 +142,64 @@ class PerfbaseMiddlewareTest extends TestCase
         $response = $middleware->process($this->makeRequest(), $handler);
 
         $this->assertSame(404, $response->getStatusCode());
+    }
+
+    public function testSubmitTraceThrowingKeepsTheApplicationResponse(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('submitTrace')->once()->andThrow(new PerfbaseException('Extension returned empty trace data'));
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')
+            ->once()
+            ->andReturn((new Response(['charset' => 'UTF-8']))->withStatus(201));
+
+        $response = (new PerfbaseMiddleware())->process($this->makeRequest(), $handler);
+
+        $this->assertSame(201, $response->getStatusCode());
+    }
+
+    public function testSubmitTraceThrowingRethrowsTheApplicationException(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('submitTrace')->once()->andThrow(new PerfbaseException('Extension returned empty trace data'));
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')->once()->andThrow(new RuntimeException('app failed'));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('app failed');
+
+        (new PerfbaseMiddleware())->process($this->makeRequest(), $handler);
+    }
+
+    public function testProfilingErrorInDebugModeDoesNotReplaceTheApplicationException(): void
+    {
+        Configure::write('Perfbase.debug', true);
+        PerfbaseConfig::clearCache();
+
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('submitTrace')->once()->andThrow(new PerfbaseException('Extension returned empty trace data'));
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase): \Perfbase\SDK\Perfbase {
+            return $perfbase;
+        });
+
+        $handler = Mockery::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')->once()->andThrow(new RuntimeException('app failed'));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('app failed');
+
+        (new PerfbaseMiddleware())->process($this->makeRequest(), $handler);
     }
 
     private function makeRequest(): ServerRequest

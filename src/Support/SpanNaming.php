@@ -26,7 +26,7 @@ class SpanNaming
      */
     public static function forConsole($command): string
     {
-        return 'artisan';
+        return 'cli';
     }
 
     /**

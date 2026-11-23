@@ -7,9 +7,11 @@ use Cake\Console\Arguments;
 use Cake\Console\ConsoleIo;
 use Mockery;
 use Perfbase\CakePHP\Command\ProfiledCommand;
+use Perfbase\CakePHP\Lifecycle\ConsoleCommandLifecycle;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\CakePHP\Support\PerfbaseLocator;
 use Perfbase\CakePHP\Tests\Helpers\PerfbaseMockFactory;
+use Perfbase\SDK\Exception\PerfbaseException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -40,6 +42,7 @@ class ProfiledCommandTest extends TestCase
 
     protected function tearDown(): void
     {
+        ConsoleCommandLifecycle::resetActive();
         PerfbaseLocator::clear();
         PerfbaseConfig::clearCache();
         Mockery::close();
@@ -93,6 +96,54 @@ class ProfiledCommandTest extends TestCase
         $this->expectExceptionMessage('command failed');
 
         $command->run(['example', 'fail'], new ConsoleIo());
+    }
+
+    public function testProfilingErrorInDebugModeDoesNotReplaceTheCommandException(): void
+    {
+        Configure::write('Perfbase.debug', true);
+        PerfbaseConfig::clearCache();
+
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('submitTrace')->once()->andThrow(new PerfbaseException('Extension returned empty trace data'));
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $command = new class extends ProfiledCommand {
+            protected static $defaultName = 'example fail';
+
+            public function execute(Arguments $args, ConsoleIo $io)
+            {
+                throw new RuntimeException('command failed');
+            }
+        };
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('command failed');
+
+        $command->run(['example', 'fail'], new ConsoleIo());
+    }
+
+    public function testSubmitTraceThrowingKeepsTheCommandResult(): void
+    {
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldReceive('submitTrace')->once()->andThrow(new PerfbaseException('Extension returned empty trace data'));
+
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $command = new class extends ProfiledCommand {
+            protected static $defaultName = 'example success';
+
+            public function execute(Arguments $args, ConsoleIo $io)
+            {
+                return 4;
+            }
+        };
+
+        $this->assertSame(4, $command->run(['example', 'success'], new ConsoleIo()));
     }
 
     public function testProfiledCommandTreatsNullResultAsSuccessExitCode(): void

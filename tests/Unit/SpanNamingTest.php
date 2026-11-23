@@ -51,9 +51,9 @@ class SpanNamingTest extends TestCase
         $unnamedCommand = new class {
         };
 
-        $this->assertSame('artisan', SpanNaming::forConsole($namedCommand));
+        $this->assertSame('cli', SpanNaming::forConsole($namedCommand));
         $this->assertSame('cache clear', SpanNaming::consoleAction($namedCommand));
-        $this->assertSame('artisan', SpanNaming::forConsole($unnamedCommand));
+        $this->assertSame('cli', SpanNaming::forConsole($unnamedCommand));
     }
 
     public function testFallsBackToPathWhenNoRouteMetadataExists(): void

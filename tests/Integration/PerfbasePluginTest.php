@@ -4,7 +4,6 @@ namespace Perfbase\CakePHP\Tests\Integration;
 
 use Cake\Core\Configure;
 use Cake\Core\ContainerInterface;
-use Cake\Core\PluginApplicationInterface;
 use Cake\Event\Event;
 use Cake\Event\EventManager;
 use Cake\Http\MiddlewareQueue;
@@ -46,7 +45,7 @@ class PerfbasePluginTest extends TestCase
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $queue = $plugin->middleware(new MiddlewareQueue());
         $middlewares = iterator_to_array($queue);
@@ -65,7 +64,7 @@ class PerfbasePluginTest extends TestCase
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $queue = $plugin->middleware(new MiddlewareQueue());
 
@@ -99,7 +98,7 @@ class PerfbasePluginTest extends TestCase
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $app = Mockery::mock(PluginApplicationInterface::class);
+        $app = PerfbaseMockFactory::application();
         $plugin->bootstrap($app);
         $plugin->bootstrap($app);
 
@@ -141,7 +140,7 @@ class PerfbasePluginTest extends TestCase
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $perfbase = PerfbaseMockFactory::create();
         $perfbase->shouldNotReceive('startTraceSpan');
@@ -170,7 +169,7 @@ class PerfbasePluginTest extends TestCase
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $config = Configure::read('Perfbase');
 
@@ -203,7 +202,7 @@ PHP
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $config = Configure::read('Perfbase');
 
@@ -222,7 +221,7 @@ PHP
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $config = Configure::read('Perfbase');
 
@@ -244,7 +243,7 @@ PHP
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $config = Configure::read('Perfbase');
 
@@ -270,7 +269,7 @@ PHP
         PerfbaseConfig::clearCache();
 
         $plugin = new PerfbasePlugin();
-        $plugin->bootstrap(Mockery::mock(PluginApplicationInterface::class));
+        $plugin->bootstrap(PerfbaseMockFactory::application());
 
         $config = Configure::read('Perfbase');
 

@@ -9,6 +9,7 @@ use Cake\Core\PluginApplicationInterface;
 use Cake\Event\EventManager;
 use Cake\Http\MiddlewareQueue;
 use Perfbase\CakePHP\Event\Cake5ConsoleListener;
+use Perfbase\CakePHP\Lifecycle\ConsoleCommandLifecycle;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\CakePHP\Support\PerfbaseLocator;
 
@@ -50,6 +51,7 @@ class PerfbasePlugin extends BasePlugin
             self::$consoleListener = null;
         }
 
+        ConsoleCommandLifecycle::resetActive();
         PerfbaseConfig::clearCache();
         PerfbaseLocator::clear();
     }

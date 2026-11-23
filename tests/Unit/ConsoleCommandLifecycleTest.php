@@ -37,6 +37,7 @@ class ConsoleCommandLifecycleTest extends TestCase
 
     protected function tearDown(): void
     {
+        ConsoleCommandLifecycle::resetActive();
         PerfbaseLocator::clear();
         PerfbaseConfig::clearCache();
         Mockery::close();
@@ -64,6 +65,45 @@ class ConsoleCommandLifecycleTest extends TestCase
         $lifecycle = new ConsoleCommandLifecycle($command);
         $lifecycle->startProfiling();
         $lifecycle->setExitCode(0);
+        $lifecycle->stopProfiling();
+
+        $this->assertTrue(true);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function longRunningCommandProvider(): array
+    {
+        return [
+            'cakephp/queue worker' => ['queue worker'],
+            'dereuromark/cakephp-queue runner' => ['queue run'],
+            'development server' => ['server'],
+            'REPL' => ['console'],
+        ];
+    }
+
+    /**
+     * @dataProvider longRunningCommandProvider
+     */
+    public function testLongRunningCommandsAreNotProfiledByDefault(string $name): void
+    {
+        Configure::delete('Perfbase');
+        PerfbaseConfig::mergeAndWrite([
+            'enabled' => true,
+            'api_key' => 'test-key',
+            'sample_rate' => 1.0,
+            'log_errors' => false,
+        ]);
+
+        $perfbase = PerfbaseMockFactory::create();
+        $perfbase->shouldNotReceive('startTraceSpan');
+        PerfbaseLocator::setFactory(static function () use ($perfbase) {
+            return $perfbase;
+        });
+
+        $lifecycle = new ConsoleCommandLifecycle($name);
+        $lifecycle->startProfiling();
         $lifecycle->stopProfiling();
 
         $this->assertTrue(true);
