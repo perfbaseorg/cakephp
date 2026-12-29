@@ -16,12 +16,13 @@ class PerfbaseConfig
      * Long-running commands excluded from console profiling by default. A
      * worker, dev server or REPL would otherwise be one trace that never ends.
      *
-     * - `queue worker`: cakephp/queue
+     * - `queue worker`: cakephp/queue and dereuromark/cakephp-queue
+     * - `worker`: cakephp/queue's short name for `queue worker`
      * - `queue run`: dereuromark/cakephp-queue
      * - `server`: CakePHP's built-in development server
      * - `console`: the interactive REPL (cakephp/repl)
      */
-    public const LONG_RUNNING_COMMANDS = ['queue worker', 'queue run', 'server', 'console'];
+    public const LONG_RUNNING_COMMANDS = ['queue worker', 'worker', 'queue run', 'server', 'console'];
 
     /**
      * @return array<string, mixed>

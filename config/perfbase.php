@@ -24,7 +24,7 @@ return [
         'exclude' => [
             'http' => [],
             // Long-running workers, the dev server and the REPL are never profiled
-            // as one endless trace: 'queue worker', 'queue run', 'server', 'console'.
+            // as one endless trace: 'queue worker', 'worker', 'queue run', 'server', 'console'.
             'console' => PerfbaseConfig::LONG_RUNNING_COMMANDS,
         ],
     ],

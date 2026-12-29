@@ -9,7 +9,9 @@ use Perfbase\CakePHP\Lifecycle\ConsoleCommandLifecycle;
 class Cake5ConsoleListener implements EventListenerInterface
 {
     /**
-     * @var array<string, ConsoleCommandLifecycle>
+     * A stack per command object, as a command can run itself.
+     *
+     * @var array<string, array<int, ConsoleCommandLifecycle>>
      */
     private array $activeLifecycles = [];
 
@@ -38,9 +40,10 @@ class Cake5ConsoleListener implements EventListenerInterface
         $command = $event->getSubject();
         $identifier = spl_object_hash($command);
         $lifecycle = new ConsoleCommandLifecycle($command);
-        $this->activeLifecycles[$identifier] = $lifecycle;
         $this->registerShutdownFlush();
+        // Starting first also drops the profile of a command that threw.
         $lifecycle->startProfiling();
+        $this->activeLifecycles[$identifier][] = $lifecycle;
     }
 
     /**
@@ -51,12 +54,11 @@ class Cake5ConsoleListener implements EventListenerInterface
     {
         $command = $event->getSubject();
         $identifier = spl_object_hash($command);
-        if (!isset($this->activeLifecycles[$identifier])) {
+        if (empty($this->activeLifecycles[$identifier])) {
             return;
         }
 
-        $lifecycle = $this->activeLifecycles[$identifier];
-        unset($this->activeLifecycles[$identifier]);
+        $lifecycle = array_pop($this->activeLifecycles[$identifier]);
 
         $result = $event->getData('result');
 
@@ -67,6 +69,7 @@ class Cake5ConsoleListener implements EventListenerInterface
         }
 
         $lifecycle->stopProfiling();
+        $this->dropFailedCommands();
     }
 
     /**
@@ -78,14 +81,35 @@ class Cake5ConsoleListener implements EventListenerInterface
      */
     public function flushPendingLifecycles(): void
     {
-        $pending = array_reverse($this->activeLifecycles);
+        $pending = array_reverse(array_merge([], ...array_values($this->activeLifecycles)));
         $this->activeLifecycles = [];
 
         foreach ($pending as $lifecycle) {
             try {
-                $lifecycle->stopProfiling();
+                $lifecycle->finishAtShutdown();
             } catch (\Throwable $exception) {
                 // Never let profiling break shutdown.
+            }
+        }
+    }
+
+    /**
+     * A command that has ended takes with it whatever it ran that threw.
+     */
+    private function dropFailedCommands(): void
+    {
+        foreach ($this->activeLifecycles as $identifier => $lifecycles) {
+            $running = [];
+            foreach ($lifecycles as $lifecycle) {
+                if (!$lifecycle->abandonIfNotRunning()) {
+                    $running[] = $lifecycle;
+                }
+            }
+
+            if ($running === []) {
+                unset($this->activeLifecycles[$identifier]);
+            } else {
+                $this->activeLifecycles[$identifier] = $running;
             }
         }
     }

@@ -2,6 +2,9 @@
 
 namespace Perfbase\CakePHP\Lifecycle;
 
+use Cake\Console\CommandInterface;
+use Cake\Console\CommandRunner;
+
 use Perfbase\CakePHP\Support\FilterMatcher;
 use Perfbase\CakePHP\Support\SpanNaming;
 
@@ -13,13 +16,16 @@ class ConsoleCommandLifecycle extends AbstractCakeProfiler
     private $command;
 
     /**
-     * The console lifecycle currently being profiled. Commands started from
-     * inside another command (`executeCommand()`, or a `ProfiledCommand` that
-     * is also seen by the console listener) share the outer trace instead of
-     * starting a second span with the same name, which the SDK rejects and
-     * which would otherwise end and submit the outer trace early.
+     * How many `run()` frames the command had on the call stack when profiling
+     * started; 0 when it was not started from inside the command.
      */
-    private static ?ConsoleCommandLifecycle $active = null;
+    private int $runDepth = 0;
+
+    /**
+     * False for a command that other code ran: that code may have carried on
+     * after the command threw, so an unfinished trace cannot be trusted.
+     */
+    private bool $sendIfUnfinished = true;
 
     /**
      * @param object|string $command
@@ -33,34 +39,91 @@ class ConsoleCommandLifecycle extends AbstractCakeProfiler
 
     public function startProfiling(): void
     {
-        if (self::$active !== null && self::$active !== $this) {
-            return;
-        }
+        $this->runDepth = $this->countRunFrames();
+        $this->sendIfUnfinished = $this->runDepth === 0 || $this->isRunByCommandRunner();
 
         parent::startProfiling();
-
-        if ($this->started && !$this->stopped) {
-            self::$active = $this;
-        }
-    }
-
-    public function stopProfiling(): void
-    {
-        try {
-            parent::stopProfiling();
-        } finally {
-            if (self::$active === $this) {
-                self::$active = null;
-            }
-        }
     }
 
     /**
+     * Drop this profile if its command threw and is gone from the call stack.
+     *
      * @internal
      */
-    public static function resetActive(): void
+    public function abandonIfNotRunning(): bool
     {
-        self::$active = null;
+        if ($this->isStillRunning()) {
+            return false;
+        }
+
+        $this->abandon();
+
+        return true;
+    }
+
+    /**
+     * Finish a command that never reached `Command.afterExecute`, at shutdown.
+     * Only one started by `bin/cake` itself is sent: nothing ran after it.
+     *
+     * @internal
+     */
+    public function finishAtShutdown(): void
+    {
+        if ($this->sendIfUnfinished) {
+            $this->stopProfiling();
+
+            return;
+        }
+
+        $this->abandon();
+    }
+
+    /**
+     * CakePHP does not dispatch `Command.afterExecute` when a command throws,
+     * but a command that is still running has its `run()` on the call stack.
+     */
+    protected function isStillRunning(?AbstractCakeProfiler $next = null): bool
+    {
+        if ($this->runDepth === 0) {
+            return true;
+        }
+
+        // The same instance run again: deeper means it called itself.
+        if ($next instanceof self && $next->command === $this->command) {
+            return $next->runDepth > $this->runDepth;
+        }
+
+        return $this->countRunFrames() >= $this->runDepth;
+    }
+
+    private function countRunFrames(): int
+    {
+        $frames = 0;
+
+        foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            if ($frame['function'] === 'run' && ($frame['object'] ?? null) === $this->command) {
+                $frames++;
+            }
+        }
+
+        return $frames;
+    }
+
+    private function isRunByCommandRunner(): bool
+    {
+        $byRunner = false;
+
+        foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            $object = $frame['object'] ?? null;
+
+            if ($object instanceof CommandRunner) {
+                $byRunner = true;
+            } elseif ($object instanceof CommandInterface && $object !== $this->command) {
+                return false;
+            }
+        }
+
+        return $byRunner;
     }
 
     protected function shouldProfile(): bool
@@ -69,10 +132,20 @@ class ConsoleCommandLifecycle extends AbstractCakeProfiler
             return false;
         }
 
-        return FilterMatcher::passesConfigFilters(
-            [SpanNaming::consoleAction($this->command)],
-            'console'
-        );
+        return FilterMatcher::passesConfigFilters($this->buildFilterComponents(), 'console');
+    }
+
+    /**
+     * CakePHP's runner names a command `cake queue worker`; filters match it
+     * with and without the leading `cake `.
+     *
+     * @return array<string>
+     */
+    private function buildFilterComponents(): array
+    {
+        $name = SpanNaming::consoleAction($this->command);
+
+        return strncmp($name, 'cake ', 5) === 0 ? [$name, substr($name, 5)] : [$name];
     }
 
     protected function setDefaultAttributes(): void

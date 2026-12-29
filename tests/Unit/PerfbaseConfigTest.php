@@ -111,7 +111,7 @@ class PerfbaseConfigTest extends TestCase
     {
         $config = PerfbaseConfig::get();
 
-        $this->assertSame(['queue worker', 'queue run', 'server', 'console'], $config['exclude']['console']);
+        $this->assertSame(['queue worker', 'worker', 'queue run', 'server', 'console'], $config['exclude']['console']);
     }
 
     public function testListOverridesReplaceDefaultsInsteadOfMergingByIndex(): void

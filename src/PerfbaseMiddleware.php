@@ -21,7 +21,7 @@ class PerfbaseMiddleware implements MiddlewareInterface
             // Application exception: record it, finish the trace, and rethrow
             // the application's exception, never a profiling one.
             try {
-                $lifecycle->setException($exception->getMessage());
+                $lifecycle->setException($exception);
                 $lifecycle->stopProfiling();
             } catch (\Throwable $profilingError) {
                 // Only reachable in debug mode; the application's exception wins.
