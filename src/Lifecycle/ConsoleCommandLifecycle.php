@@ -132,10 +132,20 @@ class ConsoleCommandLifecycle extends AbstractCakeProfiler
             return false;
         }
 
-        return FilterMatcher::passesConfigFilters(
-            [SpanNaming::consoleAction($this->command)],
-            'console'
-        );
+        return FilterMatcher::passesConfigFilters($this->buildFilterComponents(), 'console');
+    }
+
+    /**
+     * CakePHP's runner names a command `cake queue worker`; filters match it
+     * with and without the leading `cake `.
+     *
+     * @return array<string>
+     */
+    private function buildFilterComponents(): array
+    {
+        $name = SpanNaming::consoleAction($this->command);
+
+        return strncmp($name, 'cake ', 5) === 0 ? [$name, substr($name, 5)] : [$name];
     }
 
     protected function setDefaultAttributes(): void
