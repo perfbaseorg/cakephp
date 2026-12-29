@@ -34,7 +34,7 @@ Out of scope in `v1`:
 - PHP `7.4` to `8.6` (CakePHP 4 runs on PHP `7.4`–`8.3`; CakePHP 5 needs PHP `8.1+`, `8.2+` from 5.4)
 - CakePHP `^4.4 || ^5.0`
 - `ext-json`
-- `perfbase/php-sdk ^1.10`
+- `perfbase/php-sdk ^1.11`
 - The native Perfbase PHP extension in the host runtime if you want traces to be collected
 
 The package fails open when the extension is unavailable. Your CakePHP application keeps running, but no Perfbase trace data is collected until the extension is installed and loaded.
@@ -273,11 +273,11 @@ use Perfbase\SDK\FeatureFlags;
 'flags' => FeatureFlags::TrackCpuTime | FeatureFlags::TrackPdo;
 ```
 
-- `DefaultFlags` (the default): everything except `TrackCpuTime` and `TrackMemoryAllocation`.
-- `AllFlags` (`0`): the extension's default set, i.e. everything except the opt-in `UsePreciseClock` and `TrackCpuTime`.
-- A mask of only opt-in flags (`TrackCpuTime`, `UsePreciseClock`) adds them to the extension's default set; any other mask enables exactly the flags named.
+- `DefaultFlags` (the default): everything except `TrackCpuTime`, `TrackMemoryAllocation` and `TrackProcessList`.
+- `AllFlags` (`0`): the extension's default set, i.e. everything except the opt-in `UsePreciseClock`, `TrackCpuTime` and `TrackProcessList`.
+- A mask of only opt-in flags (`UsePreciseClock`, `TrackCpuTime`, `TrackProcessList`) adds them to the extension's default set; any other mask enables exactly the flags named.
 
-Available flags: `UsePreciseClock`, `TrackCpuTime`, `TrackMemoryAllocation`, `TrackExceptions`, `TrackFileCompilation`, `TrackPdo`, `TrackMongodb`, `TrackElasticsearch`, `TrackCaches`, `TrackHttp`, `TrackMail`, `TrackFileOperations`, `TrackProc`, `TrackProcessList`, `TrackErrors`, `TrackMagicMethods`, `TrackOpcache`, `TrackStreams` (PHP 8.6+). See the [PHP SDK README](https://github.com/perfbaseorg/php-sdk#available-feature-flags) for what each one records.
+Available flags: `UsePreciseClock`, `TrackCpuTime`, `TrackMemoryAllocation`, `TrackExceptions`, `TrackFileCompilation`, `TrackPdo`, `TrackMongodb`, `TrackElasticsearch`, `TrackCaches`, `TrackHttp`, `TrackMail`, `TrackFileOperations`, `TrackProc`, `TrackProcessList`, `TrackErrors`, `TrackMagicMethods`, `TrackOpcache`, `TrackStreams` (PHP 8.6+), `TrackHost`. `TrackHost` describes the server: host name, kernel, processors, memory and disks. See the [PHP SDK README](https://github.com/perfbaseorg/php-sdk#available-feature-flags) for what each one records.
 
 ## Filters
 

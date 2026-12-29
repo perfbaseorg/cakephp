@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Requires `perfbase/php-sdk` `^1.11`. Its default flags no longer record the list of running programs (`TrackProcessList`); the description of the server is now a flag of its own, `TrackHost`, which is on by default.
+
 ### Added
 
 - Buffered sending. Set `sending.mode` (or `PERFBASE_SENDING`) to `database` or `file`, and run `bin/cake perfbase sync` from cron to send traces in bulk. `sync`, the default, works as before.

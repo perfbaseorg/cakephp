@@ -28,6 +28,14 @@ class PerfbaseConfigTest extends TestCase
         $this->assertSame([...range(200, 299), ...range(500, 599)], $config['profile_http_status_codes']);
     }
 
+    public function testTheDefaultFlagsLeaveTheListOfRunningProgramsOutAndDescribeTheServer(): void
+    {
+        $flags = PerfbaseConfig::get()['flags'];
+
+        $this->assertSame(33028193, $flags);
+        $this->assertSame(0, $flags & FeatureFlags::TrackProcessList);
+    }
+
     public function testMergeAndWriteOverridesDefaults(): void
     {
         PerfbaseConfig::mergeAndWrite([
