@@ -9,10 +9,10 @@ use Cake\Console\ConsoleOptionParser;
 use Cake\Http\Client;
 use Cake\Utility\Security;
 use Laminas\Diactoros\Stream;
+use Perfbase\CakePHP\Buffer\BufferException;
 use Perfbase\CakePHP\Buffer\TraceBuffer;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\SDK\Config;
-use RuntimeException;
 
 /**
  * `bin/cake perfbase sync`: send the buffered traces in bulk. Never profiled.
@@ -69,7 +69,7 @@ class PerfbaseSyncCommand extends Command
 
             return $this->send($buffer);
         } catch (\Throwable $exception) {
-            return $this->failed(sprintf('sending failed (%s), the traces are kept.', get_class($exception)));
+            return $this->failed(sprintf('sending failed (%s), the traces are kept.', TraceBuffer::reason($exception)));
         }
     }
 
@@ -211,24 +211,20 @@ class PerfbaseSyncCommand extends Command
     {
         $resource = fopen('php://temp', 'w+b');
         if ($resource === false) {
-            throw new RuntimeException('No room to build the request');
+            throw new BufferException('No room to build the request');
         }
 
         $body = new Stream($resource);
         $write = function (string $bytes) use ($resource): void {
             if (@fwrite($resource, $bytes) !== strlen($bytes)) {
-                throw new RuntimeException('No room to build the request');
+                throw new BufferException('No room to build the request');
             }
         };
 
         $write('PBB1');
         foreach ($traces as $i => $trace) {
-            $header = (string)json_encode([
-                'id' => $trace['id'],
-                'w' => $trace['w'],
-                'v' => $trace['v'],
-                't' => $trace['t'],
-            ]);
+            // Checked when the trace was claimed, so there is one.
+            $header = (string)TraceBuffer::header($trace);
             $write(pack('N', strlen($header)) . $header . pack('N', strlen($trace['payload'])));
             $write($trace['payload']);
             unset($traces[$i]['payload'], $trace);

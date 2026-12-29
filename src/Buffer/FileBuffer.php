@@ -2,8 +2,6 @@
 
 namespace Perfbase\CakePHP\Buffer;
 
-use RuntimeException;
-
 /**
  * One file per trace: a JSON header line, then the payload.
  *
@@ -75,7 +73,7 @@ class FileBuffer extends TraceBuffer
         try {
             $handle = @fopen($temporary, 'xb');
             if ($handle === false) {
-                throw new RuntimeException('Cannot create the trace file');
+                throw new BufferException('Cannot create the trace file');
             }
 
             // Before anything is in it.
@@ -85,11 +83,11 @@ class FileBuffer extends TraceBuffer
             $closed = fclose($handle);
 
             if ($written !== strlen($line) + strlen($payload) || !$closed) {
-                throw new RuntimeException('Short write');
+                throw new BufferException('Short write');
             }
 
             if (!@rename($temporary, $directory . '/' . $name)) {
-                throw new RuntimeException('Cannot rename the trace file');
+                throw new BufferException('Cannot rename the trace file');
             }
         } finally {
             // Still there only if something above failed.
@@ -160,6 +158,7 @@ class FileBuffer extends TraceBuffer
                 || !is_string($header['t'] ?? null)
                 || $payload === ''
                 || ($header['s'] ?? null) !== strlen($payload)
+                || self::header($header) === null
             ) {
                 @unlink($mine);
                 $damaged++;
@@ -234,7 +233,7 @@ class FileBuffer extends TraceBuffer
 
         // Another request may create it at the same moment.
         if (!@mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new RuntimeException('Cannot create the trace folder');
+            throw new BufferException('Cannot create the trace folder');
         }
 
         @chmod($directory, 0700);
@@ -257,7 +256,7 @@ class FileBuffer extends TraceBuffer
 
         $names = @scandir($directory);
         if ($names === false) {
-            throw new RuntimeException('Cannot read the trace folder. Run `perfbase sync` as the user of your app.');
+            throw new BufferException('Cannot read the trace folder. Run `perfbase sync` as the user of your app.');
         }
 
         $files = [];

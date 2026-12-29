@@ -3,6 +3,7 @@
 namespace Perfbase\CakePHP\Tests\Buffer;
 
 use Cake\Http\Client\Response;
+use Cake\Log\Log;
 use Perfbase\CakePHP\Tests\TestApp\Console;
 use Perfbase\CakePHP\Tests\TestApp\Database;
 use Perfbase\CakePHP\Tests\TestApp\FakeSyncCommand;
@@ -321,6 +322,88 @@ class BufferSyncTest extends BufferTestCase
 
         $this->assertSame(0, Console::run(['perfbase', 'clear', '--force'])['code']);
         $this->assertSame(0, $this->buffer()->count());
+    }
+
+    /**
+     * @dataProvider stores
+     */
+    public function testATraceWithAHeaderTheIngestCannotReadIsDropped(string $mode): void
+    {
+        $this->prepare($mode);
+        $this->seedTraces(2);
+        $this->buffer()->store('long', str_repeat('9', 2000), 1);
+        $bad = 1;
+        if ($mode === 'database') {
+            // Not UTF-8, so no JSON can be made of it. A file cannot hold this and still be read.
+            $this->buffer()->store('bytes', '1.0.0', 1);
+            Database::connection()->execute(
+                'UPDATE perfbase_traces SET extension_version = ? WHERE payload = ?',
+                ["1.0\xff", base64_encode('bytes')]
+            );
+            $bad++;
+        }
+        $this->strictIngest();
+
+        $this->assertSame(0, $this->sync()['code']);
+
+        $this->assertSame(['trace-0', 'trace-1'], array_column($this->requests[0], 'payload'));
+        $this->assertSame(0, $this->buffer()->count());
+        $this->assertCount(1, $this->logs());
+        $this->assertStringContainsString("Perfbase: removed $bad damaged traces.", $this->logs()[0]);
+    }
+
+    public function testTheAdviceOfAFolderThatCannotBeReadReachesTheOperator(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can read every folder.');
+        }
+        $this->useMode('file');
+        $this->buffer()->store('secretPayload', '1.0.0', 1);
+        chmod($this->directory . '/buffer', 0);
+
+        try {
+            foreach ([[], ['--dry-run']] as $arguments) {
+                Log::engine('collect')->clear();
+                $result = $this->sync($arguments);
+                $this->assertSame(1, $result['code']);
+
+                foreach ([$result['output'], implode('', $this->logs())] as $shown) {
+                    $this->assertStringContainsString('Run `perfbase sync` as the user of your app.', $shown);
+                    $this->assertStringNotContainsString('secretPayload', $shown);
+                }
+            }
+        } finally {
+            chmod($this->directory . '/buffer', 0700);
+        }
+    }
+
+    /**
+     * As the real ingest: a header over 1 KB fails the request, one that is not JSON its trace.
+     */
+    private function strictIngest(): void
+    {
+        FakeSyncCommand::$ingest = function (RequestInterface $request): Response {
+            $body = (string)$request->getBody();
+            $traces = self::parseBatch($body);
+            $results = [];
+            $offset = 4;
+            foreach ($traces as $trace) {
+                $length = unpack('N', substr($body, $offset, 4))[1];
+                if ($length > 1024) {
+                    return new Response(['HTTP/1.1 400 Bad Request'], 'Bad Request: Invalid batch');
+                }
+                $offset += 8 + $length + strlen($trace['payload']);
+                $results[] = $trace['header'] === null
+                    ? ['id' => '', 'status' => 400]
+                    : ['id' => $trace['header']['id'], 'status' => 202];
+            }
+            $this->requests[] = $traces;
+
+            return new Response(
+                ['HTTP/1.1 200 OK', 'Content-Type: application/json'],
+                (string)json_encode(['results' => $results])
+            );
+        };
     }
 
     private function seedTraces(int $count): void

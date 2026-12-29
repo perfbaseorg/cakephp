@@ -127,19 +127,7 @@ class DatabaseBuffer extends TraceBuffer
             while (($row = array_shift($rows)) !== null) {
                 $payload = base64_decode((string)$row['payload'], true);
 
-                if (
-                    $payload === false
-                    || $payload === ''
-                    || strlen($payload) !== (int)$row['size']
-                    || (string)$row['uuid'] === ''
-                    || (string)$row['extension_version'] === ''
-                    || (int)$row['wire_version'] <= 0
-                ) {
-                    $damaged[] = $row['id'];
-                    continue;
-                }
-
-                $traces[] = [
+                $trace = [
                     'key' => $row['id'],
                     'id' => (string)$row['uuid'],
                     'w' => (int)$row['wire_version'],
@@ -147,6 +135,21 @@ class DatabaseBuffer extends TraceBuffer
                     't' => (string)$row['created_at'],
                     'payload' => $payload,
                 ];
+
+                if (
+                    $payload === false
+                    || $payload === ''
+                    || strlen($payload) !== (int)$row['size']
+                    || $trace['id'] === ''
+                    || $trace['v'] === ''
+                    || $trace['w'] <= 0
+                    || self::header($trace) === null
+                ) {
+                    $damaged[] = $row['id'];
+                    continue;
+                }
+
+                $traces[] = $trace;
             }
         }
 
