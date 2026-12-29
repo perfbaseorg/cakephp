@@ -32,6 +32,15 @@ abstract class AbstractCakeProfiler
     protected bool $stopped = false;
 
     /**
+     * The lifecycle that owns the running trace, per SDK client. A lifecycle
+     * started inside it (a command run from a request or from another command)
+     * is part of that trace: it must not submit or reset it.
+     *
+     * @var array<string, AbstractCakeProfiler>
+     */
+    private static array $owners = [];
+
+    /**
      * @param array<string, mixed>|null $config
      */
     public function __construct(string $spanName, ?Perfbase $perfbase = null, ?array $config = null)
@@ -47,6 +56,10 @@ abstract class AbstractCakeProfiler
             return;
         }
 
+        if (isset(self::$owners[spl_object_hash($this->perfbase)])) {
+            return;
+        }
+
         try {
             if (!$this->passesSampleRateCheck() || !$this->shouldProfile()) {
                 return;
@@ -54,8 +67,16 @@ abstract class AbstractCakeProfiler
 
             $this->perfbase->startTraceSpan($this->spanName);
             $this->started = true;
+            self::$owners[spl_object_hash($this->perfbase)] = $this;
             $this->setDefaultAttributes();
         } catch (\Throwable $exception) {
+            // A span that did not start is never stopped, and in debug mode
+            // the caller does not get as far as stopping it.
+            if (!$this->started || !empty($this->config['debug'])) {
+                $this->stopped = true;
+                $this->clearTrace();
+            }
+
             $this->handleProfilingError($exception, $this->config, 'start');
         }
     }
@@ -78,7 +99,6 @@ abstract class AbstractCakeProfiler
             }
 
             if (!$this->shouldSubmitTrace()) {
-                $this->perfbase->reset();
                 return;
             }
 
@@ -88,6 +108,36 @@ abstract class AbstractCakeProfiler
             }
         } catch (\Throwable $exception) {
             $this->handleProfilingError($exception, $this->config, 'stop');
+        } finally {
+            // The extension keeps a trace until it is reset, and the SDK only
+            // resets after a successful upload.
+            $this->clearTrace();
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public static function resetActive(): void
+    {
+        self::$owners = [];
+    }
+
+    private function clearTrace(): void
+    {
+        if (!$this->perfbase) {
+            return;
+        }
+
+        $client = spl_object_hash($this->perfbase);
+        if ((self::$owners[$client] ?? null) === $this) {
+            unset(self::$owners[$client]);
+        }
+
+        try {
+            $this->perfbase->reset();
+        } catch (\Throwable $exception) {
+            $this->handleProfilingError($exception, $this->config, 'reset');
         }
     }
 
@@ -110,9 +160,14 @@ abstract class AbstractCakeProfiler
         }
     }
 
-    public function setException(string $message): void
+    /**
+     * Records the class name only: messages can hold personal data, tokens or
+     * SQL values.
+     */
+    public function setException(\Throwable $exception): void
     {
-        $this->setAttribute('exception', $message);
+        // An anonymous class name carries a NUL byte and a file path.
+        $this->setAttribute('exception', explode("\0", get_class($exception))[0]);
     }
 
     public function setExitCode(int $exitCode): void

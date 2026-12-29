@@ -75,7 +75,7 @@ class ProfiledCommandTest extends TestCase
     public function testProfiledCommandStopsAndRethrowsOnException(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $perfbase->shouldReceive('setAttribute')->with('exception', 'command failed')->once();
+        $perfbase->shouldReceive('setAttribute')->with('exception', RuntimeException::class)->once();
         $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
         $perfbase->shouldReceive('submitTrace')->once();
 
