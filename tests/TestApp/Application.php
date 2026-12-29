@@ -3,6 +3,7 @@
 namespace Perfbase\CakePHP\Tests\TestApp;
 
 use Cake\Console\CommandCollection;
+use Cake\Core\ContainerInterface;
 use Cake\Http\BaseApplication;
 use Cake\Http\MiddlewareQueue;
 use Cake\Routing\RouteBuilder;
@@ -18,6 +19,12 @@ class Application extends BaseApplication
 
     /** @var array<string, class-string> Commands that replace the plugin's. */
     public static array $commands = [];
+
+    public function services(ContainerInterface $container): void
+    {
+        $container->add(Mailbox::class);
+        $container->add(MailCommand::class)->addArgument(Mailbox::class);
+    }
 
     public function bootstrap(): void
     {

@@ -10,6 +10,7 @@ use Cake\Core\PluginApplicationInterface;
 use Cake\Event\EventManager;
 use Cake\Http\MiddlewareQueue;
 use Perfbase\CakePHP\Command\PerfbaseClearCommand;
+use Perfbase\CakePHP\Command\PerfbaseShowCommand;
 use Perfbase\CakePHP\Command\PerfbaseSyncCommand;
 use Perfbase\CakePHP\Event\Cake5ConsoleListener;
 use Perfbase\CakePHP\Lifecycle\ConsoleCommandLifecycle;
@@ -48,12 +49,14 @@ class PerfbasePlugin extends BasePlugin
         return $commands->addMany([
             PerfbaseSyncCommand::defaultName() => PerfbaseSyncCommand::class,
             PerfbaseClearCommand::defaultName() => PerfbaseClearCommand::class,
+            PerfbaseShowCommand::defaultName() => PerfbaseShowCommand::class,
         ]);
     }
 
     public function services(ContainerInterface $container): void
     {
-        // Reserved for future container wiring when Cake applications opt into DI.
+        // For `perfbase show --run`, which builds a command itself.
+        PerfbaseShowCommand::$container = $container;
     }
 
     public static function resetForTests(): void
@@ -64,6 +67,7 @@ class PerfbasePlugin extends BasePlugin
         }
 
         ConsoleCommandLifecycle::resetActive();
+        PerfbaseShowCommand::$container = null;
         PerfbaseConfig::clearCache();
         PerfbaseLocator::clear();
     }

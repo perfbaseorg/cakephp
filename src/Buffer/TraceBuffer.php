@@ -293,6 +293,11 @@ abstract class TraceBuffer
     abstract public function bytes(): int;
 
     /**
+     * The payload of the trace that came last, left where it is.
+     */
+    abstract public function newest(): ?string;
+
+    /**
      * Claim the oldest free traces for one request. Damaged ones are removed.
      *
      * @return array{traces: array<int, array<string, mixed>>, damaged: int}|null Null when nothing is free

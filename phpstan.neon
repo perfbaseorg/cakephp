@@ -5,3 +5,7 @@ parameters:
     reportUnmatchedIgnoredErrors: false
     ignoreErrors:
         - '#has parameter \$app with generic interface Cake\\Core\\PluginApplicationInterface but does not specify its types#'
+        # In the extension, checked with function_exists() before the first use.
+        - '#^Function perfbase_decode not found\.$#'
+        # True on CakePHP 5 only: a command of CakePHP 4 has no events.
+        - '#^Instanceof between .*PerfbaseShowCommand\) and Cake\\Event\\EventDispatcherInterface will always evaluate to true\.$#'

@@ -42,6 +42,13 @@ abstract class AbstractCakeProfiler
     private static array $owners = [];
 
     /**
+     * The traces of capture() while it runs.
+     *
+     * @var array<int, string>|null
+     */
+    private static ?array $captured = null;
+
+    /**
      * @param array<string, mixed>|null $config
      */
     public function __construct(string $spanName, ?Perfbase $perfbase = null, ?array $config = null)
@@ -67,7 +74,7 @@ abstract class AbstractCakeProfiler
         }
 
         try {
-            if (!$this->passesSampleRateCheck() || !$this->shouldProfile()) {
+            if ((self::$captured === null && !$this->passesSampleRateCheck()) || !$this->shouldProfile()) {
                 return;
             }
 
@@ -108,9 +115,16 @@ abstract class AbstractCakeProfiler
                 return;
             }
 
+            if (self::$captured !== null) {
+                self::$captured[] = $this->takeTrace($this->perfbase)['payload'];
+
+                return;
+            }
+
             $buffer = TraceBuffer::make();
             if ($buffer !== null) {
-                $this->bufferTrace($this->perfbase, $buffer);
+                $trace = $this->takeTrace($this->perfbase);
+                $buffer->store($trace['payload'], $trace['version'], $trace['wire']);
 
                 return;
             }
@@ -129,10 +143,40 @@ abstract class AbstractCakeProfiler
     }
 
     /**
-     * Take the finished trace from the extension and keep it for `perfbase sync`.
-     * The caller clears the trace, also when this fails.
+     * Run something and return its traces instead of sending them. Nothing is
+     * left out by the sample rate. A profile that did not end inside, because
+     * its command threw or aborted, is finished, as `bin/cake` does at shutdown.
+     *
+     * @internal
+     * @return array<int, string>
      */
-    private function bufferTrace(Perfbase $perfbase, TraceBuffer $buffer): void
+    public static function capture(callable $run): array
+    {
+        $before = self::$owners;
+        self::$captured = [];
+
+        try {
+            $run();
+
+            foreach (self::$owners as $client => $owner) {
+                if (($before[$client] ?? null) !== $owner) {
+                    $owner->stopProfiling();
+                }
+            }
+
+            return self::$captured ?? [];
+        } finally {
+            self::$captured = null;
+        }
+    }
+
+    /**
+     * Take the finished trace from the extension. The caller clears the trace,
+     * also when this fails.
+     *
+     * @return array{payload: string, version: string, wire: int}
+     */
+    private function takeTrace(Perfbase $perfbase): array
     {
         $extension = PerfbaseLocator::extension();
 
@@ -146,7 +190,7 @@ abstract class AbstractCakeProfiler
             throw new RuntimeException('Extension returned no usable trace');
         }
 
-        $buffer->store($payload, $version, $wireVersion);
+        return ['payload' => $payload, 'version' => $version, 'wire' => $wireVersion];
     }
 
     /**

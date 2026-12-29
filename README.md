@@ -234,9 +234,10 @@ CakePHP has no scheduler, so add a cron line for `database` and `file`:
 
 - `bin/cake perfbase sync --dry-run` shows how much is waiting.
 - `bin/cake perfbase clear` deletes what is waiting. It asks first; `--force` does not.
+- `bin/cake perfbase show` prints the newest waiting trace. See [Show what is sent](#show-what-is-sent).
 - With `file`, only the owner can read the folder, so run the cron line as the same user as your app. Each server has its own folder and needs its own cron line. Set `sending.file.path` to use another folder; one inside the web folder is refused and traces are sent at once.
 - With `database`, a connection of its own keeps traces out of your app's transactions. On the app's connection, a trace saved inside a transaction is lost if the app rolls it back.
-- The two commands are never profiled.
+- The `perfbase` commands are never profiled.
 
 ### Limits
 
@@ -246,6 +247,17 @@ CakePHP has no scheduler, so add a cron line for `database` and `file`:
 - A trace the ingest will never accept (too large or malformed): deleted and logged.
 - One upload may take 60 seconds; `timeout` only limits how long connecting may take.
 - A run stops after 50 seconds. A run that is killed loses nothing; its traces are free again after 2 minutes. A trace the ingest had already accepted may then be sent twice.
+
+## Show what is sent
+
+`bin/cake perfbase show` prints a trace in readable form and sends nothing: its attributes, calls, queries, messages and server details.
+
+```bash
+bin/cake perfbase show --run="orders import --limit=5"   # run a command and print its trace
+bin/cake perfbase show                                   # the newest trace that waits (database or file)
+```
+
+`--run` really runs the command. It ignores the sample rate, but not your `include` and `exclude` lists. On CakePHP 4 it records a command that extends `ProfiledCommand`. It needs an extension that has `perfbase_decode()`.
 
 ## Feature flags
 

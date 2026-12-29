@@ -14,6 +14,9 @@ use Cake\Routing\Router;
  */
 class Console
 {
+    /** What the last run printed, also when it threw. */
+    public static string $output = '';
+
     /**
      * @param array<int, string> $arguments
      * @return array{code: int, output: string}
@@ -32,15 +35,17 @@ class Console
         Router::reload();
 
         $runner = new CommandRunner(new Application(__DIR__ . '/config'), 'cake');
-        $code = $runner->run(array_merge(['cake'], $arguments), $io);
+        try {
+            $code = $runner->run(array_merge(['cake'], $arguments), $io);
+        } finally {
+            // The console's own loggers point at this run's files.
+            Log::drop('stdout');
+            Log::drop('stderr');
 
-        // The console's own loggers point at this run's files.
-        Log::drop('stdout');
-        Log::drop('stderr');
+            self::$output = file_get_contents($files[0]) . file_get_contents($files[1]);
+            array_map('unlink', $files);
+        }
 
-        $output = file_get_contents($files[0]) . file_get_contents($files[1]);
-        array_map('unlink', $files);
-
-        return ['code' => (int)$code, 'output' => $output];
+        return ['code' => (int)$code, 'output' => self::$output];
     }
 }

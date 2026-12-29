@@ -79,6 +79,22 @@ class DatabaseBuffer extends TraceBuffer
         return (int)($row['total'] ?? 0);
     }
 
+    public function newest(): ?string
+    {
+        // The id first: MySQL cannot sort rows that carry large payloads.
+        $query = $this->table()->find()->select(['id'])->disableHydration();
+        $query->{$this->orderMethod()}(['created_at' => 'DESC', 'id' => 'DESC']);
+        $last = $query->limit(1)->first();
+        if ($last === null) {
+            return null;
+        }
+
+        $row = $this->table()->find()->select(['payload'])->where(['id' => $last['id']])->disableHydration()->first();
+        $payload = $row === null ? false : base64_decode((string)$row['payload'], true);
+
+        return $payload === false ? null : $payload;
+    }
+
     public function claim(string $token): ?array
     {
         $now = time();
