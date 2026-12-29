@@ -269,6 +269,7 @@ Recorded attributes include:
 - `user_ip`
 - `user_agent`
 - `user_id` when the request `identity` attribute exposes a scalar identifier
+- `exception` when the request throws (the exception class name, never its message)
 - `environment`
 - `app_version`
 - `hostname`
@@ -280,7 +281,7 @@ Each request uses the stable span name `http`. The route-derived request name is
 
 ### CakePHP 5 console commands
 
-CakePHP 5 command profiling is automatic once the plugin is loaded. The plugin registers [`Cake5ConsoleListener`](src/Event/Cake5ConsoleListener.php) with the global event manager and tracks active command lifecycles by command object hash. A command run from inside another command (`executeCommand()`) is part of the outer command's trace rather than a separate one.
+CakePHP 5 command profiling is automatic once the plugin is loaded. The plugin registers [`Cake5ConsoleListener`](src/Event/Cake5ConsoleListener.php) with the global event manager and tracks active command lifecycles by command object hash. A command run from inside a profiled request or command (`executeCommand()`) is part of the outer trace rather than a separate one.
 
 CakePHP does not dispatch `Command.afterExecute` when a command throws (including `abort()`). Those traces are finished when the process shuts down, without an `exit_code` or `exception` attribute.
 
@@ -289,7 +290,7 @@ Recorded attributes include:
 - `source=console`
 - `action`
 - `exit_code`
-- `exception` when present (`ProfiledCommand` only)
+- `exception` when present (`ProfiledCommand` only; the class name, never the message)
 - `environment`
 - `app_version`
 - `hostname`
@@ -327,7 +328,7 @@ This package is designed to fail open:
 - if Perfbase submission fails, or the SDK throws while finishing a trace, the host application continues
 - if `debug` is `true`, profiling exceptions are rethrown to make failures visible during development, except when the request or command already failed: the application's own exception is always the one rethrown
 
-The adapter does not implement its own buffering or retry layer. Submission is delegated to the shared SDK.
+The adapter does not implement its own buffering or retry layer. Submission is delegated to the shared SDK. A trace whose upload fails is discarded, so it never becomes part of the next one.
 
 ## Example production setup
 

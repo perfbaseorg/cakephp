@@ -121,14 +121,14 @@ class AbstractCakeProfilerTest extends TestCase
         };
 
         $perfbase->shouldReceive('setAttribute')->with('custom', 'value')->once();
-        $perfbase->shouldReceive('setAttribute')->with('exception', 'broken')->once();
+        $perfbase->shouldReceive('setAttribute')->with('exception', RuntimeException::class)->once();
         $perfbase->shouldReceive('setAttribute')->with('exit_code', '7')->once();
         $perfbase->shouldReceive('stopTraceSpan')->once()->with('test')->andReturn(true);
         $perfbase->shouldReceive('submitTrace')->once()->andReturn(SubmitResult::success());
 
         $profiler->startProfiling();
         $profiler->setAttributes(['custom' => 'value', 'skip_me' => null]);
-        $profiler->setException('broken');
+        $profiler->setException(new RuntimeException('broken'));
         $profiler->setExitCode(7);
         $profiler->stopProfiling();
 

@@ -77,7 +77,7 @@ class PerfbaseMiddlewareTest extends TestCase
     public function testProcessProfilesExceptionPathAndRethrows(): void
     {
         $perfbase = PerfbaseMockFactory::create();
-        $perfbase->shouldReceive('setAttribute')->with('exception', 'middleware failed')->once();
+        $perfbase->shouldReceive('setAttribute')->with('exception', RuntimeException::class)->once();
         $perfbase->shouldReceive('stopTraceSpan')->once()->andReturn(true);
         $perfbase->shouldReceive('submitTrace')->once();
 

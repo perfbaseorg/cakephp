@@ -23,7 +23,7 @@ abstract class ProfiledCommand extends Command
         } catch (\Throwable $exception) {
             // Record the command's exception and rethrow it, never a profiling one.
             try {
-                $lifecycle->setException($exception->getMessage());
+                $lifecycle->setException($exception);
                 $lifecycle->stopProfiling();
             } catch (\Throwable $profilingError) {
                 // Only reachable in debug mode; the command's exception wins.
