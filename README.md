@@ -257,7 +257,7 @@ bin/cake perfbase show --run="orders import --limit=5"   # run a command and pri
 bin/cake perfbase show                                   # the newest trace that waits (database or file)
 ```
 
-`--run` really runs the command. It ignores the sample rate, but not your `include` and `exclude` lists. On CakePHP 4 it records a command that extends `ProfiledCommand`. It needs an extension that has `perfbase_decode()`.
+`--run` really runs the command. It ignores the sample rate, but not your `include` and `exclude` lists. On CakePHP 4 it records only commands that extend `ProfiledCommand`. It needs an extension that has `perfbase_decode()`.
 
 ## Feature flags
 
