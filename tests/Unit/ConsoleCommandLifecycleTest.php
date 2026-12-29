@@ -77,6 +77,7 @@ class ConsoleCommandLifecycleTest extends TestCase
     {
         return [
             'cakephp/queue worker' => ['queue worker'],
+            'cakephp/queue short name' => ['worker'],
             'dereuromark/cakephp-queue runner' => ['queue run'],
             'development server' => ['server'],
             'REPL' => ['console'],

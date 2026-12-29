@@ -148,7 +148,7 @@ return [
         ],
         'exclude' => [
             'http' => [],
-            'console' => ['queue worker', 'queue run', 'server', 'console'],
+            'console' => ['queue worker', 'worker', 'queue run', 'server', 'console'],
         ],
     ],
 ];
@@ -224,7 +224,7 @@ return [
         ],
         'exclude' => [
             'http' => ['GET /health*', '/metrics'],
-            'console' => ['queue worker', 'queue run', 'server', 'console', 'i18n *'],
+            'console' => ['queue worker', 'worker', 'queue run', 'server', 'console', 'i18n *'],
         ],
     ],
 ];
@@ -236,13 +236,14 @@ Supported pattern styles:
 - glob patterns such as `GET /admin/*`
 - regular expressions such as `/^POST \/checkout/`
 
-Console filters match the command name as CakePHP reports it, for example `cache clear` or `migrations migrate`.
+Console filters match the command name with or without the leading `cake `: `cache clear` and `cake cache clear` both work. The recorded `action` is the name CakePHP reports, `cake cache clear`.
 
 ### Long-running commands
 
 Queue workers, the development server and the REPL run until they are stopped, so profiling them as one command would produce a trace that never ends. These commands are excluded by default:
 
-- `queue worker` (cakephp/queue)
+- `queue worker` (cakephp/queue and dereuromark/cakephp-queue)
+- `worker` (cakephp/queue's short name for `queue worker`)
 - `queue run` (dereuromark/cakephp-queue)
 - `server` (CakePHP's built-in development server)
 - `console` (the interactive REPL)
