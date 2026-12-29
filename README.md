@@ -283,7 +283,7 @@ Each request uses the stable span name `http`. The route-derived request name is
 
 CakePHP 5 command profiling is automatic once the plugin is loaded. The plugin registers [`Cake5ConsoleListener`](src/Event/Cake5ConsoleListener.php) with the global event manager and tracks active command lifecycles by command object hash. A command run from inside a profiled request or command (`executeCommand()`) is part of the outer trace rather than a separate one.
 
-CakePHP does not dispatch `Command.afterExecute` when a command throws (including `abort()`). Those traces are finished when the process shuts down, without an `exit_code` or `exception` attribute.
+CakePHP does not dispatch `Command.afterExecute` when a command throws (including `abort()`). A command started by `bin/cake` is then sent when the process shuts down, without an `exit_code` or `exception` attribute. A command that other code ran (for example through `executeCommand()`) and that threw is discarded, not sent: when the next command starts, when a calling command ends, or at shutdown.
 
 Recorded attributes include:
 

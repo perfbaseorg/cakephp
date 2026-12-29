@@ -56,8 +56,13 @@ abstract class AbstractCakeProfiler
             return;
         }
 
-        if (isset(self::$owners[spl_object_hash($this->perfbase)])) {
-            return;
+        $owner = self::$owners[spl_object_hash($this->perfbase)] ?? null;
+        if ($owner !== null) {
+            if ($owner->isStillRunning($this)) {
+                return;
+            }
+
+            $owner->abandon();
         }
 
         try {
@@ -113,6 +118,30 @@ abstract class AbstractCakeProfiler
             // resets after a successful upload.
             $this->clearTrace();
         }
+    }
+
+    /**
+     * Whether the work this lifecycle measures can still be going on. A request
+     * always ends in the middleware, so only commands can be left behind.
+     *
+     * @param AbstractCakeProfiler|null $next The lifecycle about to start, if any.
+     */
+    protected function isStillRunning(?AbstractCakeProfiler $next = null): bool
+    {
+        return true;
+    }
+
+    /**
+     * Drop a profile that never ended: clear what it collected, send nothing.
+     */
+    protected function abandon(): void
+    {
+        if (!$this->started || $this->stopped) {
+            return;
+        }
+
+        $this->stopped = true;
+        $this->clearTrace();
     }
 
     /**
