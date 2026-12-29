@@ -191,9 +191,6 @@ class ShowCommandTest extends BufferTestCase
      */
     public function testAnExtensionThatCannotDecodeIsNamed(): void
     {
-        if (function_exists('perfbase_decode')) {
-            $this->markTestSkipped('The installed extension can decode');
-        }
         // This process's output is PHPUnit's channel, and PHP 8.6 prints deprecations into it.
         ini_set('display_errors', '0');
 
@@ -202,6 +199,27 @@ class ShowCommandTest extends BufferTestCase
         $this->assertSame(1, $result['code']);
         $this->assertStringContainsString('Update it', $result['output']);
         $this->assertStringNotContainsString('imported', $result['output']);
+    }
+
+    public function testATraceOfTheInstalledExtensionReadsAsText(): void
+    {
+        if (!extension_loaded('perfbase') || !function_exists('perfbase_decode')) {
+            $this->markTestSkipped('Needs an extension that can decode');
+        }
+
+        perfbase_enable('real', 0);
+        usleep(2000);
+        perfbase_disable('real');
+        $trace = perfbase_decode((string) perfbase_get_data());
+        perfbase_reset();
+        $this->assertIsArray($trace);
+
+        $text = '';
+        foreach (TraceText::lines($trace) as $line) {
+            $text .= $line . "\n";
+        }
+        $this->assertStringContainsString('calls of "real":', $text);
+        $this->assertStringContainsString('usleep', $text);
     }
 
     public function testATraceReadsAsText(): void
@@ -268,9 +286,8 @@ class ShowCommandTest extends BufferTestCase
      */
     private function show(array $arguments = [], bool $withDecoder = true): array
     {
-        if ($withDecoder) {
-            require_once dirname(__DIR__) . '/fixtures/decode.php';
-        }
+        $GLOBALS['perfbase_test_no_decoder'] = !$withDecoder;
+        require_once dirname(__DIR__) . '/fixtures/decode.php';
 
         return Console::run(array_merge(['perfbase', 'show'], $arguments));
     }
