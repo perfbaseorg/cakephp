@@ -42,6 +42,18 @@ class PerfbaseConfig
             'flags' => FeatureFlags::DefaultFlags,
             'environment' => 'production',
             'app_version' => '',
+            'sending' => [
+                'mode' => 'sync',
+                'max_megabytes' => 100,
+                'max_age_hours' => 24,
+                'database' => [
+                    'connection' => null,
+                    'table' => 'perfbase_traces',
+                ],
+                'file' => [
+                    'path' => defined('ROOT') ? ROOT . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'perfbase' : null,
+                ],
+            ],
             'include' => [
                 'http' => ['*'],
                 'console' => ['*'],

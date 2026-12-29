@@ -2,12 +2,15 @@
 
 namespace Perfbase\CakePHP;
 
+use Cake\Console\CommandCollection;
 use Cake\Core\BasePlugin;
 use Cake\Core\Configure;
 use Cake\Core\ContainerInterface;
 use Cake\Core\PluginApplicationInterface;
 use Cake\Event\EventManager;
 use Cake\Http\MiddlewareQueue;
+use Perfbase\CakePHP\Command\PerfbaseClearCommand;
+use Perfbase\CakePHP\Command\PerfbaseSyncCommand;
 use Perfbase\CakePHP\Event\Cake5ConsoleListener;
 use Perfbase\CakePHP\Lifecycle\ConsoleCommandLifecycle;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
@@ -37,6 +40,15 @@ class PerfbasePlugin extends BasePlugin
         }
 
         return $middlewareQueue;
+    }
+
+    public function console(CommandCollection $commands): CommandCollection
+    {
+        // Also when profiling is off, so that what is waiting can still be sent.
+        return $commands->addMany([
+            PerfbaseSyncCommand::defaultName() => PerfbaseSyncCommand::class,
+            PerfbaseClearCommand::defaultName() => PerfbaseClearCommand::class,
+        ]);
     }
 
     public function services(ContainerInterface $container): void

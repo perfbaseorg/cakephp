@@ -3,6 +3,8 @@
 namespace Perfbase\CakePHP\Support;
 
 use Perfbase\SDK\Config;
+use Perfbase\SDK\Extension\ExtensionInterface;
+use Perfbase\SDK\Extension\PerfbaseExtension;
 use Perfbase\SDK\Perfbase;
 
 class PerfbaseLocator
@@ -13,6 +15,22 @@ class PerfbaseLocator
     private static $factory = null;
 
     private static ?Perfbase $instance = null;
+
+    private static ?ExtensionInterface $extension = null;
+
+    /**
+     * For tests: stands in for the native extension.
+     */
+    public static function setExtension(?ExtensionInterface $extension): void
+    {
+        self::$extension = $extension;
+        self::$instance = null;
+    }
+
+    public static function extension(): ExtensionInterface
+    {
+        return self::$extension ?? new PerfbaseExtension();
+    }
 
     /**
      * @param callable|null $factory
@@ -27,6 +45,7 @@ class PerfbaseLocator
     {
         self::$factory = null;
         self::$instance = null;
+        self::$extension = null;
     }
 
     public static function get(): ?Perfbase
@@ -48,7 +67,7 @@ class PerfbaseLocator
                 return self::$instance;
             }
 
-            self::$instance = new Perfbase(Config::fromArray(PerfbaseConfig::sdkConfig()));
+            self::$instance = new Perfbase(Config::fromArray(PerfbaseConfig::sdkConfig()), self::$extension);
 
             return self::$instance;
         } catch (\Throwable $exception) {

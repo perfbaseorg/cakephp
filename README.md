@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/cakephp-4.4--5.x-blue" alt="CakePHP Version">
 </p>
 
-This package is a thin adapter over [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk). It wires CakePHP HTTP requests and command lifecycles into the shared SDK and leaves transport, payload construction, extension handling, and submission to `perfbase/php-sdk`.
+This package is a thin adapter over [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk). It wires CakePHP HTTP requests and command lifecycles into the shared SDK and leaves payload construction and extension handling to `perfbase/php-sdk`. Traces are sent by the SDK as they finish, or, if you choose so, kept and sent in bulk by this package (see [Sending](#sending)).
 
 ## What it profiles
 
@@ -28,14 +28,13 @@ This package is a thin adapter over [`perfbase/php-sdk`](https://packagist.org/p
 Out of scope in `v1`:
 
 - Queue profiling
-- Custom buffering, retry, or transport logic
 
 ## Requirements
 
 - PHP `7.4` to `8.6` (CakePHP 4 runs on PHP `7.4`–`8.3`; CakePHP 5 needs PHP `8.1+`, `8.2+` from 5.4)
 - CakePHP `^4.4 || ^5.0`
 - `ext-json`
-- `perfbase/php-sdk ^1.9`
+- `perfbase/php-sdk ^1.10`
 - The native Perfbase PHP extension in the host runtime if you want traces to be collected
 
 The package fails open when the extension is unavailable. Your CakePHP application keeps running, but no Perfbase trace data is collected until the extension is installed and loaded.
@@ -142,6 +141,18 @@ return [
         'flags' => \Perfbase\SDK\FeatureFlags::DefaultFlags,
         'environment' => 'production',
         'app_version' => '',
+        'sending' => [
+            'mode' => 'sync',           // PERFBASE_SENDING: sync, database or file
+            'max_megabytes' => 100,     // PERFBASE_BUFFER_MAX_MB
+            'max_age_hours' => 24,      // PERFBASE_BUFFER_MAX_HOURS
+            'database' => [
+                'connection' => null,   // PERFBASE_BUFFER_CONNECTION; `default` when empty
+                'table' => 'perfbase_traces',
+            ],
+            'file' => [
+                'path' => ROOT . DS . 'var' . DS . 'perfbase',
+            ],
+        ],
         'include' => [
             'http' => ['*'],
             'console' => ['*'],
@@ -190,6 +201,51 @@ Configure::write('Perfbase', [
     'sample_rate' => 1.0,
 ]);
 ```
+
+## Sending
+
+| Mode | What happens | Choose it when |
+| --- | --- | --- |
+| `sync` (default) | Each trace is sent when its request or command ends | You want no setup and can spare the upload time |
+| `database` | The trace is saved as one row; `bin/cake perfbase sync` sends rows in bulk | Requests should wait for one database insert, not for an upload, or you have several servers |
+| `file` | The trace is saved as one file in `var/perfbase`; `bin/cake perfbase sync` sends them | Requests should wait for one local file write only, and you want no database writes |
+
+Set the mode with `PERFBASE_SENDING`, or in `config/perfbase.php`:
+
+```php
+'Perfbase' => [
+    'sending' => ['mode' => 'file'],
+],
+```
+
+For `database`, you need [cakephp/migrations](https://github.com/cakephp/migrations) with its plugin loaded. Make the table once:
+
+```bash
+bin/cake migrations migrate -p Perfbase/CakePHP
+# For a connection other than `default` (PERFBASE_BUFFER_CONNECTION):
+bin/cake migrations migrate -p Perfbase/CakePHP -c traces
+```
+
+CakePHP has no scheduler, so add a cron line for `database` and `file`:
+
+```cron
+* * * * * cd /path/to/app && bin/cake perfbase sync >> /dev/null 2>&1
+```
+
+- `bin/cake perfbase sync --dry-run` shows how much is waiting.
+- `bin/cake perfbase clear` deletes what is waiting. It asks first; `--force` does not.
+- With `file`, only the owner can read the folder, so run the cron line as the same user as your app. Each server has its own folder and needs its own cron line. Set `sending.file.path` to use another folder; one inside the web folder is refused and traces are sent at once.
+- With `database`, a connection of its own keeps traces out of your app's transactions. On the app's connection, a trace saved inside a transaction is lost if the app rolls it back.
+- The two commands are never profiled.
+
+### Limits
+
+- Buffer full (100 MB): new traces are dropped, with at most one log line per hour. The size is checked about every 10 seconds, so it can run slightly over.
+- Trace older than 24 hours: deleted unsent, and the number is logged.
+- Ingest unreachable, key refused or monthly limit reached: everything waits for the next run.
+- A trace the ingest will never accept (too large or malformed): deleted and logged.
+- One upload may take 60 seconds; `timeout` only limits how long connecting may take.
+- A run stops after 50 seconds. A run that is killed loses nothing; its traces are free again after 2 minutes. A trace the ingest had already accepted may then be sent twice.
 
 ## Feature flags
 
@@ -329,7 +385,7 @@ This package is designed to fail open:
 - if Perfbase submission fails, or the SDK throws while finishing a trace, the host application continues
 - if `debug` is `true`, profiling exceptions are rethrown to make failures visible during development, except when the request or command already failed: the application's own exception is always the one rethrown
 
-The adapter does not implement its own buffering or retry layer. Submission is delegated to the shared SDK. A trace whose upload fails is discarded, so it never becomes part of the next one.
+In `sync` mode submission is delegated to the shared SDK, and a trace whose upload fails is discarded, so it never becomes part of the next one. In `database` and `file` mode it stays in the buffer for the next run (see [Sending](#sending)).
 
 ## Example production setup
 

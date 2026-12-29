@@ -4,7 +4,8 @@ namespace Perfbase\CakePHP\Lifecycle;
 
 use Cake\Console\CommandInterface;
 use Cake\Console\CommandRunner;
-
+use Perfbase\CakePHP\Command\PerfbaseClearCommand;
+use Perfbase\CakePHP\Command\PerfbaseSyncCommand;
 use Perfbase\CakePHP\Support\FilterMatcher;
 use Perfbase\CakePHP\Support\SpanNaming;
 
@@ -129,6 +130,11 @@ class ConsoleCommandLifecycle extends AbstractCakeProfiler
     protected function shouldProfile(): bool
     {
         if (empty($this->config['enabled']) || !$this->perfbase) {
+            return false;
+        }
+
+        // Sending traces must not make new ones, whatever the filters say.
+        if ($this->command instanceof PerfbaseSyncCommand || $this->command instanceof PerfbaseClearCommand) {
             return false;
         }
 

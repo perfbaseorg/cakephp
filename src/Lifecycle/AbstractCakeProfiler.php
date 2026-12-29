@@ -2,6 +2,7 @@
 
 namespace Perfbase\CakePHP\Lifecycle;
 
+use Perfbase\CakePHP\Buffer\TraceBuffer;
 use Perfbase\CakePHP\Support\ErrorHandler;
 use Perfbase\CakePHP\Support\PerfbaseConfig;
 use Perfbase\CakePHP\Support\PerfbaseLocator;
@@ -107,6 +108,13 @@ abstract class AbstractCakeProfiler
                 return;
             }
 
+            $buffer = TraceBuffer::make();
+            if ($buffer !== null) {
+                $this->bufferTrace($this->perfbase, $buffer);
+
+                return;
+            }
+
             $result = $this->perfbase->submitTrace();
             if (!$result->isSuccess()) {
                 $this->handleSubmitFailure($result);
@@ -118,6 +126,27 @@ abstract class AbstractCakeProfiler
             // resets after a successful upload.
             $this->clearTrace();
         }
+    }
+
+    /**
+     * Take the finished trace from the extension and keep it for `perfbase sync`.
+     * The caller clears the trace, also when this fails.
+     */
+    private function bufferTrace(Perfbase $perfbase, TraceBuffer $buffer): void
+    {
+        $extension = PerfbaseLocator::extension();
+
+        // As submitTrace() does, so that both ways record the same.
+        $perfbase->setAttribute('feature_flags', (string)$extension->getFlags());
+        $payload = $perfbase->getTraceData();
+        $version = $extension->getVersion();
+        $wireVersion = $extension->getWireVersion();
+
+        if ($payload === '' || $version === '' || $wireVersion <= 0) {
+            throw new RuntimeException('Extension returned no usable trace');
+        }
+
+        $buffer->store($payload, $version, $wireVersion);
     }
 
     /**
