@@ -9,6 +9,7 @@ use Cake\Console\CommandRunner;
 use Cake\Console\ConsoleIo;
 use Cake\Core\Configure;
 use Cake\Core\ConsoleApplicationInterface;
+use Cake\Event\EventListenerInterface;
 use Cake\Event\EventManager;
 use Perfbase\CakePHP\PerfbasePlugin;
 use Perfbase\CakePHP\Support\PerfbaseLocator;
@@ -44,7 +45,7 @@ class ConsoleFilterTest extends TestCase
 
     protected function tearDown(): void
     {
-        if ($this->command !== null) {
+        if ($this->command instanceof EventListenerInterface) { // since CakePHP 5.3
             EventManager::instance()->off($this->command);
         }
         PerfbasePlugin::resetForTests();

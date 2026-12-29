@@ -9,6 +9,7 @@ use Cake\Console\CommandRunner;
 use Cake\Console\ConsoleIo;
 use Cake\Core\Configure;
 use Cake\Core\ConsoleApplicationInterface;
+use Cake\Event\EventListenerInterface;
 use Cake\Event\EventManager;
 use Perfbase\CakePHP\Event\Cake5ConsoleListener;
 use Perfbase\CakePHP\Lifecycle\ConsoleCommandLifecycle;
@@ -76,7 +77,9 @@ class FailedCommandTest extends TestCase
         }
         // CommandRunner leaves each command listening on the global event manager.
         foreach ($this->commands as $command) {
-            EventManager::instance()->off($command);
+            if ($command instanceof EventListenerInterface) { // since CakePHP 5.3
+                EventManager::instance()->off($command);
+            }
         }
         ConsoleCommandLifecycle::resetActive();
         PerfbaseLocator::clear();
